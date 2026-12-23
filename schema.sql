@@ -21,18 +21,28 @@ CREATE TABLE IF NOT EXISTS coach_profiles (
  id BIGSERIAL PRIMARY KEY, profile_id BIGINT UNIQUE NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
  age INT, gender VARCHAR(30) DEFAULT '', sport VARCHAR(50) DEFAULT '', experience INT DEFAULT 0,
  academy VARCHAR(150) DEFAULT '', certificate TEXT DEFAULT '', government_recognition VARCHAR(150) DEFAULT '',
- verified BOOLEAN DEFAULT FALSE
+ verified BOOLEAN DEFAULT FALSE, verification_status VARCHAR(20) NOT NULL DEFAULT 'not_submitted',
+ verification_note TEXT DEFAULT ''
 );
+ALTER TABLE coach_profiles ADD COLUMN IF NOT EXISTS verification_status VARCHAR(20) NOT NULL DEFAULT 'not_submitted';
+ALTER TABLE coach_profiles ADD COLUMN IF NOT EXISTS verification_note TEXT DEFAULT '';
+UPDATE coach_profiles SET verification_status=CASE WHEN verified THEN 'verified' WHEN certificate<>'' THEN 'pending' ELSE 'not_submitted' END WHERE verification_status='not_submitted';
 CREATE TABLE IF NOT EXISTS player_profiles (
  id BIGSERIAL PRIMARY KEY, profile_id BIGINT UNIQUE NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
  age INT, gender VARCHAR(30) DEFAULT '', sport VARCHAR(50) DEFAULT '', level VARCHAR(30) DEFAULT '', district VARCHAR(80) DEFAULT '',
- state VARCHAR(80) DEFAULT '', experience INT DEFAULT 0, ranking VARCHAR(80) DEFAULT '', statistics TEXT DEFAULT ''
+ state VARCHAR(80) DEFAULT '', experience INT DEFAULT 0, ranking VARCHAR(80) DEFAULT '', statistics TEXT DEFAULT '',
+ verified BOOLEAN DEFAULT FALSE, verification_status VARCHAR(20) NOT NULL DEFAULT 'not_submitted',
+ verification_note TEXT DEFAULT ''
 );
 ALTER TABLE player_profiles ADD COLUMN IF NOT EXISTS gender VARCHAR(30) DEFAULT '';
+ALTER TABLE player_profiles ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT FALSE;
+ALTER TABLE player_profiles ADD COLUMN IF NOT EXISTS verification_status VARCHAR(20) NOT NULL DEFAULT 'not_submitted';
+ALTER TABLE player_profiles ADD COLUMN IF NOT EXISTS verification_note TEXT DEFAULT '';
 CREATE TABLE IF NOT EXISTS achievements (
  id BIGSERIAL PRIMARY KEY, player_id BIGINT NOT NULL REFERENCES player_profiles(id) ON DELETE CASCADE,
  title VARCHAR(160) NOT NULL, description TEXT DEFAULT '', year INT, proof TEXT DEFAULT '', created_at TIMESTAMPTZ DEFAULT NOW()
 );
+UPDATE player_profiles pp SET verification_status=CASE WHEN pp.verified THEN 'verified' WHEN EXISTS(SELECT 1 FROM achievements a WHERE a.player_id=pp.id AND a.proof<>'') THEN 'pending' ELSE 'not_submitted' END WHERE pp.verification_status='not_submitted';
 CREATE TABLE IF NOT EXISTS opportunities (
  id BIGSERIAL PRIMARY KEY, coach_id BIGINT NOT NULL REFERENCES coach_profiles(id) ON DELETE CASCADE,
  title VARCHAR(180) NOT NULL, description TEXT NOT NULL, sport VARCHAR(50) NOT NULL, location VARCHAR(150) NOT NULL,

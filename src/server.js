@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { initDb, pool, query } from './db.js';
 import { requireAuth, issueTokens } from './middleware/auth.js';
 import { asyncHandler, clean, validPassword, validMobile, validExperience, normalizePhone, userMini, profileData, postData, notify } from './utils.js';
-import { listUserImages, removeStoredAssets, resolveMediaReference, UploadError, uploadAssets, validateUploadFile } from './storage.js';
+import { listUserImages, removeStoredAssets, resolveMediaReference, resolveStoredReference, UploadError, uploadAssets, validateUploadFile } from './storage.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
@@ -43,6 +43,9 @@ app.get('/health',(req,res)=>res.json({status:'ok',service:'athlenet-node-backen
 app.get('/api/health',(req,res)=>res.json({status:'ok'}));
 
 const auth=(fn)=>[requireAuth,asyncHandler(fn)];
+const verificationAdminNames=()=>new Set((process.env.ADMIN_USERNAMES||'').split(',').map(name=>name.trim().toLowerCase()).filter(Boolean));
+const isVerificationAdmin=username=>verificationAdminNames().has(String(username||'').toLowerCase());
+const verificationAdmin=fn=>[requireAuth,(req,res,next)=>isVerificationAdmin(req.user.username)?next():res.status(403).json({detail:'Verification administrator access is required.'}),asyncHandler(fn)];
 const publicAsync=fn=>asyncHandler(fn);
 const userByName=async username=>(await query('SELECT * FROM users WHERE username=$1',[username])).rows[0];
 const profileId=async uid=>(await query('SELECT id FROM profiles WHERE user_id=$1',[uid])).rows[0]?.id;
@@ -50,18 +53,20 @@ const mini=async id=>userMini(id);
 
 // Authentication: preserves the frontend's /api/auth/register and /api/auth/login contract.
 app.post('/api/auth/register',upload.fields([{name:'photo',maxCount:1},{name:'certificate',maxCount:1},{name:'achievement_proof',maxCount:1}]),validateUploadedFiles,publicAsync(async(req,res)=>{
- const d={...req.body};const email=clean(d.email).toLowerCase(),password=d.password;const role=d.role||'user',username=role==='player'?email:(clean(d.username)||email),maritalStatus=clean(d.marital_status),dateOfBirth=clean(d.date_of_birth);
+ const d={...req.body};const email=clean(d.email).toLowerCase(),password=d.password;const role=d.role||'user',username=clean(d.username).toLowerCase(),maritalStatus=clean(d.marital_status),dateOfBirth=clean(d.date_of_birth);
  if(!email||!username||!password)return res.status(400).json({detail:'Username, email and password are required.'});
+ if(username.length>150)return res.status(400).json({detail:'Username must be 150 characters or fewer.'});
+ if(email.length>254)return res.status(400).json({detail:'Email address must be 254 characters or fewer.'});
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({detail:'Enter a valid email address.'});
  if(!validPassword(password))return res.status(400).json({detail:'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a special character.'});
- if(!['Single','Married','Divorced','Prefer not to share'].includes(maritalStatus))return res.status(400).json({detail:'Select a marital status.'});
- const gender=clean(d.gender);if(role==='player'&&!['Male','Female','Other','Prefer not to say'].includes(gender))return res.status(400).json({detail:'Select a gender.'});
+ if(maritalStatus&&!['Single','Married','Divorced','Prefer not to share'].includes(maritalStatus))return res.status(400).json({detail:'Select a valid marital status.'});
+ const gender=clean(d.gender);if(gender&&!['Male','Female','Other','Prefer not to say'].includes(gender))return res.status(400).json({detail:'Select a valid gender.'});
  if(dateOfBirth){const parsed=new Date(`${dateOfBirth}T00:00:00Z`);if(!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)||Number.isNaN(parsed.valueOf())||parsed.toISOString().slice(0,10)!==dateOfBirth||dateOfBirth>new Date().toISOString().slice(0,10))return res.status(400).json({detail:'Enter a valid date of birth that is not in the future.'});}
  if(!['user','player','coach'].includes(role))return res.status(400).json({detail:'Invalid role.'});
  if(d.experience!==undefined&&!validExperience(d.experience))return res.status(400).json({detail:'Experience must be a non-negative whole number.'});
- const pincode=clean(d.pincode);if(!/^[1-9][0-9]{5}$/.test(pincode))return res.status(400).json({pincode:['A 6-digit Indian PIN code is required.']});
+ const pincode=clean(d.pincode);if(pincode&&!/^[1-9][0-9]{5}$/.test(pincode))return res.status(400).json({pincode:['Enter a valid 6-digit Indian PIN code.']});
  const phone=clean(d.phone),phoneKey=normalizePhone(phone);if(!validMobile(phone))return res.status(400).json({detail:'Enter a 10-digit mobile number starting with 6, 7, 8, or 9. Each digit can appear at most 6 times.'});
- const exists=await query('SELECT 1 FROM users WHERE username=$1 OR lower(email)=lower($2)',[username,email]);if(exists.rowCount)return res.status(400).json({detail:'An account with this username/email already exists.'});
+ const exists=await query('SELECT 1 FROM users WHERE lower(username)=lower($1) OR lower(email)=lower($2)',[username,email]);if(exists.rowCount)return res.status(400).json({detail:'An account with this username/email already exists.'});
  if(phoneKey&&(await query('SELECT 1 FROM profiles WHERE phone_key=$1',[phoneKey])).rowCount)return res.status(400).json({detail:'An account with this mobile number already exists.'});
  const client=await pool.connect();let storedAssets=[],transactionStarted=false,committed=false;try{
  await client.query('BEGIN');transactionStarted=true;const hash=await bcrypt.hash(password,12);
@@ -90,24 +95,50 @@ app.post('/api/token/refresh',publicAsync(async(req,res)=>{
 }));
 
 // Current profile /me/
-app.get('/api/me',...auth(async(req,res)=>res.json(await profileData(req.user.id,req.user.id))));
+app.get('/api/me',...auth(async(req,res)=>res.json({...await profileData(req.user.id,req.user.id),is_verification_admin:isVerificationAdmin(req.user.username)})));
 app.get('/api/me/media',...auth(async(req,res)=>res.json(await listUserImages(req.user.id))));
-app.patch('/api/me',requireAuth,upload.fields([{name:'photo',maxCount:1},{name:'cover_image',maxCount:1},{name:'certificate',maxCount:1}]),validateUploadedFiles,asyncHandler(async(req,res)=>{
+app.get('/api/admin/verifications',...verificationAdmin(async(req,res)=>{
+ const coaches=await query(`SELECT cp.id AS verification_id,u.username,u.first_name,u.last_name,cp.sport,cp.academy,cp.certificate AS document,'coach' AS role
+ FROM coach_profiles cp JOIN profiles p ON p.id=cp.profile_id JOIN users u ON u.id=p.user_id
+ WHERE cp.verification_status='pending' AND cp.certificate<>'' ORDER BY p.created_at`);
+ const players=await query(`SELECT pp.id AS verification_id,u.username,u.first_name,u.last_name,pp.sport,a.title AS document_title,a.proof AS document,'player' AS role
+ FROM player_profiles pp JOIN profiles p ON p.id=pp.profile_id JOIN users u ON u.id=p.user_id
+ JOIN LATERAL (SELECT title,proof FROM achievements WHERE player_id=pp.id AND proof<>'' ORDER BY created_at,id LIMIT 1) a ON TRUE
+ WHERE pp.verification_status='pending' ORDER BY p.created_at`);
+ const requests=[...coaches.rows,...players.rows];
+ res.json(await Promise.all(requests.map(async request=>({ ...request,document_label:request.role==='coach'?'coaching certificate':'achievement proof',document_url:await resolveStoredReference(request.document),document:undefined }))));
+}));
+app.patch('/api/admin/verifications/:role/:id',...verificationAdmin(async(req,res)=>{
+ const {role,id}=req.params,decision=clean(req.body.decision),note=clean(req.body.note);
+ if(!/^\d+$/.test(id)||!['coach','player'].includes(role)||!['verified','rejected'].includes(decision))return res.status(400).json({detail:'Invalid verification review request.'});
+ if(decision==='rejected'&&!note)return res.status(400).json({detail:'Provide a reason when rejecting a verification request.'});
+ const table=role==='coach'?'coach_profiles':'player_profiles';
+ const updated=await query(`UPDATE ${table} SET verified=$1,verification_status=$2,verification_note=$3 WHERE id=$4 AND verification_status='pending' RETURNING id`,[decision==='verified',decision,note,id]);
+ if(!updated.rowCount)return res.status(404).json({detail:'Pending verification request not found.'});
+ res.json({id:updated.rows[0].id,role,verification_status:decision});
+}));
+app.patch('/api/me',requireAuth,upload.fields([{name:'photo',maxCount:1},{name:'cover_image',maxCount:1},{name:'certificate',maxCount:1},{name:'achievement_proof',maxCount:1}]),validateUploadedFiles,asyncHandler(async(req,res)=>{
  const d=req.body,uid=req.user.id,pid=await profileId(uid);
  if(d.experience!==undefined&&!validExperience(d.experience))return res.status(400).json({detail:'Experience must be a non-negative whole number.'});
  const userFields=['first_name','last_name'];for(const f of userFields)if(d[f]!==undefined)await query(`UPDATE users SET ${f}=$1 WHERE id=$2`,[clean(d[f]),uid]);
+ if(d.date_of_birth!==undefined){const dateOfBirth=clean(d.date_of_birth);if(dateOfBirth){const parsed=new Date(`${dateOfBirth}T00:00:00Z`);if(!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)||Number.isNaN(parsed.valueOf())||parsed.toISOString().slice(0,10)!==dateOfBirth||dateOfBirth>new Date().toISOString().slice(0,10))return res.status(400).json({detail:'Enter a valid date of birth that is not in the future.'});}await query('UPDATE users SET date_of_birth=$1 WHERE id=$2',[dateOfBirth||null,uid]);}
+ if(d.marital_status!==undefined){const maritalStatus=clean(d.marital_status);if(maritalStatus&&!['Single','Married','Divorced','Prefer not to share'].includes(maritalStatus))return res.status(400).json({detail:'Select a valid marital status.'});await query('UPDATE users SET marital_status=$1 WHERE id=$2',[maritalStatus||null,uid]);}
  if(d.email!==undefined){const email=clean(d.email).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({detail:'Enter a valid email address.'});if((await query('SELECT 1 FROM users WHERE lower(email)=lower($1) AND id<>$2',[email,uid])).rowCount)return res.status(400).json({detail:'An account with this email address already exists.'});await query('UPDATE users SET email=$1 WHERE id=$2',[email,uid]);}
  const p=(await query('SELECT * FROM profiles WHERE id=$1',[pid])).rows[0];
- const allowed=['phone','location','pincode','bio','interests'];const sets=[],vals=[];for(const f of allowed)if(d[f]!==undefined){if(f==='pincode'&&!/^[1-9][0-9]{5}$/.test(clean(d[f])))return res.status(400).json({pincode:['A 6-digit Indian PIN code is required.']});if(f==='phone'&&d[f]&&!normalizePhone(d[f]))return res.status(400).json({detail:'Enter a 10-digit mobile number starting with 6, 7, 8, or 9; no digit may appear more than 6 times.'});vals.push(f==='phone'?clean(d[f]):clean(d[f]));sets.push(`${f}=$${vals.length}`);}
+ const allowed=['phone','location','pincode','bio','interests'];const sets=[],vals=[];for(const f of allowed)if(d[f]!==undefined){if(f==='pincode'&&clean(d[f])&&!/^[1-9][0-9]{5}$/.test(clean(d[f])))return res.status(400).json({pincode:['Enter a valid 6-digit Indian PIN code.']});if(f==='phone'&&d[f]&&!normalizePhone(d[f]))return res.status(400).json({detail:'Enter a 10-digit mobile number starting with 6, 7, 8, or 9; no digit may appear more than 6 times.'});vals.push(f==='phone'?clean(d[f]):clean(d[f]));sets.push(`${f}=$${vals.length}`);}
  if(d.phone!==undefined){vals.push(normalizePhone(d.phone)||null);sets.push(`phone_key=$${vals.length}`);}
  const detailTable=p.role==='coach'?'coach_profiles':p.role==='player'?'player_profiles':null;
  const detail=detailTable?(await query(`SELECT * FROM ${detailTable} WHERE profile_id=$1`,[pid])).rows[0]:null;
- const {references,uploaded}=await uploadAssets({photo:req.files?.photo?.[0],cover_image:req.files?.cover_image?.[0],certificate:p.role==='coach'?req.files?.certificate?.[0]:undefined},uid);
+ const achievementTitle=clean(d.achievement_title),achievementYear=clean(d.achievement_year);
+ if(achievementYear&&(!/^\d{4}$/.test(achievementYear)||Number(achievementYear)<1900||Number(achievementYear)>new Date().getFullYear()))return res.status(400).json({detail:'Enter a valid achievement year.'});
+ if(req.files?.achievement_proof?.[0]&&!achievementTitle)return res.status(400).json({detail:'Enter an achievement title to upload its document.'});
+ const {references,uploaded}=await uploadAssets({photo:req.files?.photo?.[0],cover_image:req.files?.cover_image?.[0],certificate:p.role==='coach'?req.files?.certificate?.[0]:undefined,achievement_proof:p.role==='player'?req.files?.achievement_proof?.[0]:undefined},uid);
  try {
   if(references.photo){vals.push(references.photo);sets.push(`photo=$${vals.length}`);}
   if(references.cover_image){vals.push(references.cover_image);sets.push(`cover_image=$${vals.length}`);}
   if(sets.length){vals.push(pid);await query(`UPDATE profiles SET ${sets.join(',')} WHERE id=$${vals.length}`,vals);}
-  if(detailTable){const fields=detailTable==='coach_profiles'?['age','gender','sport','experience','academy','government_recognition']:['age','gender','sport','experience','level','district','state','ranking','statistics'];const ds=[],dv=[];for(const f of fields)if(d[f]!==undefined){dv.push(f==='age'||f==='experience'?(Number(d[f])||null):clean(d[f]));ds.push(`${f}=$${dv.length}`);}if(detailTable==='coach_profiles'&&references.certificate){dv.push(references.certificate);ds.push(`certificate=$${dv.length}`);}if(ds.length){dv.push(detail.id);await query(`UPDATE ${detailTable} SET ${ds.join(',')} WHERE id=$${dv.length}`,dv);}}
+  if(detailTable){const fields=detailTable==='coach_profiles'?['age','gender','sport','experience','academy','government_recognition']:['age','gender','sport','experience','level','district','state','ranking','statistics'];const ds=[],dv=[];for(const f of fields)if(d[f]!==undefined){dv.push(f==='age'||f==='experience'?(Number(d[f])||null):clean(d[f]));ds.push(`${f}=$${dv.length}`);}if(detailTable==='coach_profiles'&&references.certificate){dv.push(references.certificate);ds.push(`certificate=$${dv.length}`);dv.push(false);ds.push(`verified=$${dv.length}`);dv.push('pending');ds.push(`verification_status=$${dv.length}`);dv.push('');ds.push(`verification_note=$${dv.length}`);}if(ds.length){dv.push(detail.id);await query(`UPDATE ${detailTable} SET ${ds.join(',')} WHERE id=$${dv.length}`,dv);}}
+  if(p.role==='player'&&achievementTitle){const existing=(await query('SELECT id FROM achievements WHERE player_id=$1 ORDER BY created_at,id LIMIT 1',[detail.id])).rows[0];const description=clean(d.achievement_description),year=achievementYear||null,proof=references.achievement_proof;if(existing){const fields=['title=$1','description=$2','year=$3'],params=[achievementTitle,description,year];if(proof){params.push(proof);fields.push(`proof=$${params.length}`);}params.push(existing.id);await query(`UPDATE achievements SET ${fields.join(',')} WHERE id=$${params.length}`,params);}else await query('INSERT INTO achievements(player_id,title,description,year,proof) VALUES($1,$2,$3,$4,$5)',[detail.id,achievementTitle,description,year,proof||'']);if(proof)await query("UPDATE player_profiles SET verified=false,verification_status='pending',verification_note='' WHERE id=$1",[detail.id]);}
  } catch(error) {
   try { await removeStoredAssets(uploaded); } catch(cleanupError) { console.error('Failed to clean up profile uploads.',cleanupError); }
   throw error;

@@ -9,9 +9,12 @@ import {
 } from 'lucide-react';
 import { API, API_ORIGIN } from './api';
 import { getDistrictsForState, INDIAN_STATES_AND_UTS } from './indiaLocations';
+import { SPORTS } from './sports';
 import './index.css';
 import CommunityFeed from './components/CommunityFeed';
-import ProfileEditor from './components/ProfileEditor';
+import ProfileEditor, { VerificationForm } from './components/ProfileEditor';
+import RegistrationFlow from './components/RegistrationFlow';
+import VerificationAdmin from './components/VerificationAdmin';
 import PostActions from './components/PostActions';
 import LocalHub from './components/LocalHub';
 import PersistentImage from './components/PersistentImage';
@@ -19,36 +22,6 @@ import MyImageGallery from './components/MyImageGallery';
 
 const AuthContext = createContext(null);
 const useAuth = () => useContext(AuthContext);
-const SPORTS = [
-  'Amateur Soft Tennis', 'American Football', 'American Football (Flag)', 'Alpine Skiing',
-  'Aquatics', 'Archery', 'Arm Wrestling', 'Artistic Swimming', 'Athletics', 'Badminton',
-  'Ball Badminton', 'Baseball', 'Basketball', 'Biathlon', 'Billiards', 'Billiards and Snooker',
-  'Blind Cricket', 'Bodybuilding', 'Bobsleigh', 'Boxing', 'Breaking', 'BMX Cycling', 'Canoeing',
-  'Canoe Sprint', 'Canoe Slalom', 'Carrom', 'Chess', 'Cross Country Running',
-  'Cross-Country Skiing', 'Cricket', 'Curling', 'Cycle Polo', 'Cycling', 'Deaf Sports',
-  'Drone Racing', 'Duathlon', 'Equestrian', 'Equestrian Endurance', 'E-sports', 'Fencing',
-  'Field Archery', 'Figure Skating', 'Floorball', 'Football', 'Footvolley', 'Golf', 'Gymnastics',
-  'Handball', 'Hockey', 'Ice Hockey', 'Ice Skating', 'Judo', 'Ju-Jitsu', 'Kabaddi',
-  'Kalaripayattu', 'Kambala', 'Karate', 'Kayaking', 'Kickboxing', 'Kho-Kho', 'Korfball',
-  'Kudo', 'Lacrosse', 'Lagori (Seven Stones)', 'Langdi', 'Luge', 'Mallakhamb', 'Maramadi',
-  'Mixed Martial Arts (MMA)', 'Modern Pentathlon', 'Mountain Biking', 'Mountain Climbing',
-  'Mountaineering', 'Muay Thai', 'Nadan Panthu Kali', 'Netball', 'Obstacle Course Racing',
-  'Orienteering', 'Pachisi', 'Padel', 'Para Archery', 'Para Athletics', 'Para Badminton',
-  'Para Shooting', 'Para Sports', 'Para Sports – Wheelchair', 'Para Swimming', 'Paragliding',
-  'Parapente', 'Pencak Silat', 'Pickleball', 'Polo', 'Polo Cross', 'Powerlifting',
-  'Racquetball', 'Rafting', 'Rock Climbing', 'Roll Ball', 'Roller Skating', 'Rope Skipping',
-  'Rowing', 'Rounders', 'Rugby', 'Rugby Sevens', 'Sailing', 'Sambo', 'Shooting',
-  'Shooting Ball', 'Silambam', 'Skeleton', 'Skateboarding', 'Skating – Speed',
-  'Ski Mountaineering', 'Skiing – Alpine', 'Skiing – Cross-Country', 'Snowboarding', 'Softball',
-  'Special Olympics Sports', 'Speed Skating', 'Sport Climbing', 'Sport Fishing', 'Squash',
-  'Sumo Wrestling', 'Surfing', 'Swimming', 'Table Tennis', 'Taekwondo', 'Tennis',
-  'Tennis Ball Cricket', 'Tennikoit', 'Teqball', 'Tenpin Bowling', 'Thang-Ta',
-  'Traditional Games', 'Traditional Indian Board Games', 'Traditional Indian Wrestling',
-  'Trekking', 'Triathlon', 'Tug of War', 'Tug Rugby', 'Underwater Sports', 'Ultimate Frisbee',
-  'Vallam Kali (Boat Racing)', 'Volleyball', 'Wakeboarding', 'Water Polo', 'Water Skiing',
-  'Weightlifting', 'Wheelchair Basketball', 'Wheelchair Tennis', 'Windsurfing', 'Wrestling',
-  'Wushu', 'Yoga', 'Yachting', 'Yogasana'
-];
 function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -66,12 +39,15 @@ function AuthProvider({ children }) {
   };
   const register = async (data) => {
     const r = await API.post('/auth/register/', data);
-    localStorage.setItem('athlenet_access', r.data.access);
-    localStorage.setItem('athlenet_refresh', r.data.refresh);
+    return r.data;
+  };
+  const completeRegistration = async (tokens) => {
+    localStorage.setItem('athlenet_access', tokens.access);
+    localStorage.setItem('athlenet_refresh', tokens.refresh);
     await refresh();
   };
   const logout = () => { localStorage.clear(); setUser(null); };
-  return <AuthContext.Provider value={{ user, loading, login, register, logout, refresh }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, loading, login, register, completeRegistration, logout, refresh }}>{children}</AuthContext.Provider>;
 }
 
 const mediaUrl = (src) => src ? new URL(src, API_ORIGIN).href : '';
@@ -304,10 +280,12 @@ function Layout() {
       )}
     </div>;
   };
-  const items = [['/','Home',Home],['/opportunities','Opportunities',Target],['/connections','Connections',UserPlus],['/create','Create Post',Plus],['/news','Local Hub',Users],['/profile','Profile',CircleUserRound]];
-  const topNavItems = [['/','Home',Home],['/news','Local Hub',Users],['/connections','Connections',UserPlus],['/opportunities','Opportunities',Target],['/create','Create',Plus],['/chat','Messaging',MessageCircle],['/notifications','Notifications',Bell]];
+  const items = [['/','Home',Home],['/opportunities','Opportunities',Target],['/create','Create Post',Plus],['/news','Local Hub',Users],['/profile','Profile',CircleUserRound]];
+  const topNavItems = [['/','Home',Home],['/news','Local Hub',Users],['/opportunities','Opportunities',Target],['/create','Create',Plus],['/chat','Messaging',MessageCircle],['/notifications','Notifications',Bell]];
   const displayName = user?.user?.name || user?.user?.username || 'athlete';
   const profileDetails = user?.player_details || user?.coach_details;
+  const verificationStatus = profileDetails?.verified ? 'verified' : profileDetails?.verification_status || 'not_submitted';
+  const verificationLabel = verificationStatus === 'verified' ? 'Verified' : verificationStatus === 'pending' ? 'Pending review' : 'Not verified';
   const sportsInterests = user?.interests?.split(',').map(interest=>interest.trim()).filter(Boolean) || [];
   const completionItems = [user?.photo, user?.bio, user?.location, user?.role==='user' ? user?.interests : profileDetails?.sport];
   const profileCompletion = Math.round(completionItems.filter(Boolean).length / completionItems.length * 100);
@@ -357,10 +335,14 @@ function Layout() {
         {user?.role==='user' ? <SportsInterestsCard interests={sportsInterests} onSaved={refresh}/> : <section className="card mb-4 p-4">
           <h2 className="text-xs font-black uppercase tracking-wide text-slate-500">Your sports profile</h2>
           <div className="mt-3 space-y-3">
-            <div className="flex items-start gap-2.5"><Trophy size={15} className="mt-0.5 shrink-0 text-orange-500"/><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Sport</p><p className="truncate text-xs font-bold text-slate-700">{profileDetails?.sport || 'Add your sport'}</p></div></div>
+            <div className="flex items-start gap-2.5"><Trophy size={15} className="mt-0.5 shrink-0 text-orange-500"/><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Sport</p><p className="truncate text-xs font-bold text-slate-700">{profileDetails?.sport||'Not selected'}</p></div></div>
+            {(user?.role==='coach'||user?.role==='player')&&<SportsProfileSelector role={user.role} sport={profileDetails?.sport||''} onSaved={refresh}/>}
             {profileDetails?.level&&<div className="flex items-start gap-2.5"><Activity size={15} className="mt-0.5 shrink-0 text-orange-500"/><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Level</p><p className="truncate text-xs font-bold text-slate-700">{profileDetails.level}</p></div></div>}
             {profileDetails?.academy&&<div className="flex items-start gap-2.5"><ShieldCheck size={15} className="mt-0.5 shrink-0 text-orange-500"/><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Academy</p><p className="truncate text-xs font-bold text-slate-700">{profileDetails.academy}</p></div></div>}
-            {profileDetails?.verified&&<div className="flex items-center gap-2 text-[11px] font-bold text-emerald-700"><ShieldCheck size={14}/>Verified coach</div>}
+            {(user?.role==='coach'||user?.role==='player')&&<div className="mt-3 border-t border-slate-100 pt-3">
+              <div className="flex items-center justify-between gap-2 text-[11px]"><span className="font-bold text-slate-500">Verification</span><span className={`font-black ${verificationStatus==='verified'?'text-emerald-700':verificationStatus==='pending'?'text-amber-700':'text-slate-500'}`}>{verificationLabel}</span></div>
+              {verificationStatus!=='verified'&&<Link to="/profile?verification=1" onClick={()=>setMobile(false)} className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-orange-600">Get verified <ChevronRight size={13}/></Link>}
+            </div>}
           </div>
         </section>}
         {profileDetails?.achievements?.length>0&&<section className="card mb-4 p-4">
@@ -373,14 +355,15 @@ function Layout() {
           <div className="mt-2 space-y-1">
             <Link to="/create" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><Plus size={15} className="text-orange-500"/>Share an update</Link>
             {user?.role!=='user'&&<Link to="/profile" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><Edit3 size={15} className="text-orange-500"/>Edit sports profile</Link>}
+            {user?.is_verification_admin&&<Link to="/admin/verifications" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><ShieldCheck size={15} className="text-orange-500"/>Admin dashboard</Link>}
           </div>
         </section>
         <Link to="/profile" onClick={()=>setMobile(false)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"><Settings size={15}/>Account & profile settings</Link>
       </aside>
       {mobile && <button className="fixed inset-0 top-[76px] z-30 bg-slate-950/20 lg:hidden" onClick={()=>setMobile(false)} aria-label="Close menu"/>}
-      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8"><Routes><Route path="/" element={<HomePage/>}/><Route path="/opportunities" element={<Opportunities/>}/><Route path="/connections" element={<Connections/>}/><Route path="/followers" element={<Followers/>}/><Route path="/create" element={<Create/>}/><Route path="/news" element={<News/>}/><Route path="/profile" element={<Profile/>}/><Route path="/profile/:username" element={<PublicProfile/>}/><Route path="/notifications" element={<Notifications/>}/><Route path="/chat" element={<Chat/>}/><Route path="/search" element={<SearchPage/>}/><Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/></Routes></main>
+      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8"><Routes><Route path="/" element={<HomePage/>}/><Route path="/opportunities" element={<Opportunities/>}/><Route path="/connections" element={<Connections/>}/><Route path="/followers" element={<Followers/>}/><Route path="/create" element={<Create/>}/><Route path="/news" element={<News/>}/><Route path="/profile" element={<Profile/>}/><Route path="/profile/:username" element={<PublicProfile/>}/><Route path="/admin/verifications" element={user?.is_verification_admin?<VerificationAdmin/>:<Navigate to="/" replace/>}/><Route path="/notifications" element={<Notifications/>}/><Route path="/chat" element={<Chat/>}/><Route path="/search" element={<SearchPage/>}/><Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/></Routes></main>
     </div>
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-6">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex flex-col items-center py-2 text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/>{label}</Link>)}</div></nav>
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-5">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex flex-col items-center py-2 text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/>{label}</Link>)}</div></nav>
   </div>;
 }
 
@@ -442,25 +425,26 @@ function SportsInterestsCard({interests,onSaved}) {
       await API.patch('/me/',{interests:nextInterests.join(', ')});
       await onSaved();
       return true;
-    } catch (e) {
-      setError(e.response?.data?.detail||'Unable to update sports interests. Please try again.');
+    } catch (requestError) {
+      setError(requestError.response?.data?.detail||'Unable to update sports interests. Please try again.');
       return false;
     } finally {
       setBusy(false);
     }
   };
-  const add=async e=>{
-    e.preventDefault();
+  const add=async event=>{
+    event.preventDefault();
     const interest=value.trim();
     if(!interest||interests.some(item=>item.toLowerCase()===interest.toLowerCase()))return;
     if(await save([...interests,interest]))setValue('');
   };
   const remove=interest=>save(interests.filter(item=>item!==interest));
   return <section className="card mb-4 p-4">
-    <h2 className="text-xs font-black uppercase tracking-wide text-slate-500">Your sports interests</h2>
-    {interests.length ? <div className="mt-3 flex flex-wrap gap-2">{interests.map(interest=><span key={interest} className="inline-flex items-center gap-1 rounded-full bg-orange-50 py-1 pl-3 pr-1 text-xs font-semibold text-orange-700">{interest}<button type="button" onClick={()=>remove(interest)} disabled={busy} aria-label={`Remove ${interest}`} className="rounded-full p-1 hover:bg-orange-100 disabled:opacity-50"><X size={12}/></button></span>)}</div> : <p className="mt-3 text-xs leading-5 text-slate-500">Add the sports you enjoy to see more relevant community updates.</p>}
+    <h2 className="text-xs font-black uppercase tracking-wide text-slate-500">Your sports profile</h2>
+    <p className="mt-3 text-[10px] font-bold uppercase tracking-wide text-slate-400">Sports</p>
+    {interests.length ? <div className="mt-2 flex flex-wrap gap-2">{interests.map(interest=><span key={interest} className="inline-flex items-center gap-1 rounded-full bg-orange-50 py-1 pl-3 pr-1 text-xs font-semibold text-orange-700">{interest}<button type="button" onClick={()=>remove(interest)} disabled={busy} aria-label={`Remove ${interest}`} className="rounded-full p-1 hover:bg-orange-100 disabled:opacity-50"><X size={12}/></button></span>)}</div> : <p className="mt-2 text-xs leading-5 text-slate-500">Add the sports you enjoy to see more relevant community updates.</p>}
     <form onSubmit={add} className="mt-3 flex gap-2">
-      <select value={value} onChange={e=>setValue(e.target.value)} aria-label="Choose a sports interest" className="input min-w-0 flex-1 py-2 text-xs">
+      <select value={value} onChange={event=>setValue(event.target.value)} aria-label="Choose a sports interest" className="input min-w-0 flex-1 py-2 text-xs">
         <option value="">Select a sport</option>
         {SPORTS.map(sport=><option key={sport} value={sport}>{sport}</option>)}
       </select>
@@ -468,6 +452,37 @@ function SportsInterestsCard({interests,onSaved}) {
     </form>
     {error&&<p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
   </section>;
+}
+
+function SportsProfileSelector({role,sport,onSaved}) {
+  const [selection,setSelection]=useState(sport);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  useEffect(()=>setSelection(sport),[sport]);
+  const save=async()=>{
+    if(!selection||selection===sport)return;
+    setBusy(true);
+    setError('');
+    try {
+      await API.patch('/me/',{sport:selection});
+      await onSaved();
+    } catch (requestError) {
+      setError(requestError.response?.data?.detail||'Unable to update your sport. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div>
+    <label htmlFor="sidebar-profile-sport" className="sr-only">Choose your sport</label>
+    <div className="flex gap-2">
+      <select id="sidebar-profile-sport" value={selection} onChange={event=>setSelection(event.target.value)} className="input min-w-0 flex-1 py-2 text-xs">
+        <option value="">Select a sport</option>
+        {SPORTS.map(item=><option key={item} value={item}>{item}</option>)}
+      </select>
+      <button type="button" onClick={save} disabled={busy||!selection||selection===sport} className="btn-primary px-3 py-2 text-xs">{busy?'Saving...':sport?'Update':'Add'}</button>
+    </div>
+    {error&&<p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
+  </div>;
 }
 
 function OpportunityCard({ o }) {
@@ -541,11 +556,103 @@ function NewsCard({ n }) { return <article className="card overflow-hidden">{n.i
 function News(){const {user}=useAuth();return <LocalHub user={user}/>}
 function MemberCard({member,onUpdate}){const [following,setFollowing]=useState(member.is_following);const [busy,setBusy]=useState(false);const follow=async()=>{setBusy(true);try{const r=await API.post(`/users/${member.user.username}/follow/`);setFollowing(r.data.following);onUpdate(member.user.id,{is_following:r.data.following,followers_count:member.followers_count+(r.data.following?1:-1)})}catch(e){alert(e.response?.data?.detail||'Unable to update connection.')}finally{setBusy(false)}};return <article className="card flex min-h-56 flex-col p-5"><div className="flex items-start gap-3"><Link to={`/profile/${member.user.username}`}><Avatar src={member.photo||member.user.photo} name={member.user.name} size="h-12 w-12"/></Link><div className="min-w-0 flex-1"><Link to={`/profile/${member.user.username}`} className="block truncate font-black text-slate-900 hover:text-orange-600">{member.user.name}</Link><div className="mt-0.5 text-xs capitalize text-slate-500">{member.role==='user'?'Community member':member.role}</div></div><span className="pill">{member.sport||member.role}</span></div><p className="mt-4 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">{member.bio||'Part of the Athlenet sports community.'}</p><div className="mt-3 flex items-center gap-2 text-xs text-slate-500"><MapPin size={14}/><span className="truncate">{member.location||'Location not added'}</span><span className="ml-auto shrink-0">{member.followers_count} followers</span></div><div className="mt-auto flex gap-2 pt-4"><button onClick={follow} disabled={busy} className={following?'btn-ghost flex-1':'btn-primary flex-1'}>{following?<Check size={16}/>:<UserPlus size={16}/ >}{busy?'Updating...':following?'Connected':'Connect'}</button><Link to={`/chat?user=${member.user.id}`} aria-label={`Message ${member.user.name}`} title="Message" className="btn-ghost px-3"><MessageCircle size={18}/></Link></div></article>}
 
-function Profile(){const {user,refresh}=useAuth();const [edit,setEdit]=useState(false);return <><ProfileView profile={user} own refresh={refresh} edit={edit} setEdit={setEdit}/><div className="page-wide pt-0"><MyImageGallery userId={user?.user?.id}/></div><ProfilePosts username={user?.user?.username}/></>}
+function Profile(){
+  const {user,refresh}=useAuth();
+  const [edit,setEdit]=useState(false);
+  const [verificationOpen,setVerificationOpen]=useState(false);
+  const [searchParams,setSearchParams]=useSearchParams();
+  useEffect(()=>{
+    const shouldEdit=searchParams.get('edit')==='1';
+    const shouldVerify=searchParams.get('verification')==='1';
+    if(!shouldEdit&&!shouldVerify)return;
+    if(shouldEdit)setEdit(true);
+    if(shouldVerify)setVerificationOpen(true);
+    const nextParams=new URLSearchParams(searchParams);
+    nextParams.delete('edit');
+    nextParams.delete('verification');
+    setSearchParams(nextParams,{replace:true});
+  },[searchParams,setSearchParams]);
+  return <>
+    <ProfileView profile={user} own refresh={refresh} edit={edit} setEdit={setEdit}/>
+    <div className="page-wide pt-0">
+      <VerificationPanel profile={user} onVerify={()=>setVerificationOpen(true)}/>
+      <MyImageGallery userId={user?.user?.id}/>
+    </div>
+    <ProfilePosts username={user?.user?.username}/>
+    {verificationOpen&&<VerificationForm profile={user} onClose={()=>setVerificationOpen(false)} onSaved={refresh}/>}
+  </>;
+}
+
+function VerificationPanel({profile,onVerify}){
+  if(!['player','coach'].includes(profile?.role))return null;
+  const details=profile.role==='coach'?profile.coach_details:profile.player_details;
+  const status=details?.verified?'verified':details?.verification_status||'not_submitted';
+  const documentUrl=profile.role==='coach'?details?.certificate:details?.achievements?.find(achievement=>achievement.proof)?.proof;
+  const statusLabel=status==='verified'?'Verified':status==='pending'?'Pending review':'Not verified';
+  return <section id="verification" className="card mb-6 p-5">
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 className="text-lg font-black">Account verification</h2>
+        <p className="mt-1 text-sm text-slate-600">Status: <span className={`font-black ${status==='verified'?'text-emerald-700':status==='pending'?'text-amber-700':'text-slate-700'}`}>{statusLabel}</span></p>
+        <p className="mt-1 text-sm text-slate-500">{profile.role==='coach'?'Submit your coaching certificate for review.':'Add an achievement title and upload its proof document for review.'}</p>
+        {details?.verification_note&&<p className="mt-2 text-sm text-red-700">Reviewer note: {details.verification_note}</p>}
+        {documentUrl&&<a href={documentUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-bold text-orange-600 hover:underline">View submitted document</a>}
+      </div>
+      {status!=='verified'&&<button type="button" onClick={onVerify} className="btn-primary shrink-0">{status==='pending'?'Update document':'Get verified'}</button>}
+    </div>
+  </section>;
+}
 function ProfilePosts({username,title='Your posts'}){const [posts,setPosts]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const load=async()=>{if(!username)return;setLoading(true);setError('');try{const r=await API.get('/posts/',{params:{author:username}});setPosts(r.data)}catch(e){setError(e.response?.data?.detail||'Could not load posts. Check your connection and try again.')}finally{setLoading(false)}};useEffect(()=>{load()},[username]);return <section className="page-wide pt-0"><h2 className="mb-4 flex items-center gap-2 text-xl font-black"><MessageSquare size={20} className="text-orange-500"/>{title}</h2>{error?<InlineError message={error} onRetry={load}/>:loading?<Loader/>:posts.length?<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{posts.map(post=><PostCard key={post.id} p={post} onDeleted={id=>setPosts(current=>current.filter(item=>item.id!==id))}/>)}</div>:<Empty title="No posts yet" text="Posts shared with the Athlenet community will appear here."/ >}</section>}
 function PublicProfile(){const {username}=useParams();const [profile,setProfile]=useState(null);useEffect(()=>{API.get(`/users/${username}/`).then(r=>setProfile(r.data)).catch(()=>setProfile(false))},[username]);if(profile===null)return <Loader/>;if(profile===false)return <div className="page-wide"><Empty title="Profile not found"/></div>;return <><ProfileView profile={profile}/><ProfilePosts username={profile.user.username} title={`${profile.user.name}'s posts`}/></>}
-function ProfileView({profile,own,refresh,edit,setEdit}){const {user}=useAuth();const [following,setFollowing]=useState(Boolean(profile?.is_following));const [busy,setBusy]=useState(false);const p=profile?.player_details;const c=profile?.coach_details;useEffect(()=>setFollowing(Boolean(profile?.is_following)),[profile?.user?.username,profile?.is_following]);const follow=async()=>{setBusy(true);try{const r=await API.post(`/users/${profile.user.username}/follow/`);setFollowing(r.data.following)}catch(e){alert(e.response?.data?.detail||'Unable to follow')}finally{setBusy(false)}};return <div className="page-wide"><ProfileCover src={profile.cover_image}/><div className="-mt-12 px-5 sm:px-8"><div className="card flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between"><div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end"><Avatar src={profile.photo} name={profile.user?.name} size="h-24 w-24 border-4 border-white shadow-lg"/><div><h1 className="text-2xl font-black">{profile.user?.name}</h1><p className="text-sm text-slate-500">{own&&profile.email?profile.email:`@${profile.user?.username}`} · <span className="font-bold capitalize">{profile.role}</span></p><div className="mt-3 flex flex-wrap gap-4 text-sm"><span><b>{profile.followers_count||0}</b> followers</span><span><b>{profile.following_count||0}</b> following</span>{(own&&profile.pincode)||profile.location ? <span className="flex items-center gap-1 text-slate-500"><MapPin size={15}/>{own&&profile.pincode ? `PIN ${profile.pincode}` : profile.location}</span> : null}</div></div></div>{own?<button onClick={()=>setEdit(true)} className="btn-ghost"><Edit3 size={17}/>Edit profile</button>:<div className="flex gap-2"><button onClick={follow} disabled={busy} className={following?'btn-ghost':'btn-primary'}>{following?<Check size={17}/>:<UserPlus size={17}/ >}{busy?'Updating...':following?'Following':'Follow'}</button><button onClick={async()=>{const r=await API.post('/conversations/',{user_id:profile.user.id});window.location.href=`/chat?conversation=${r.data.id}`}} className="btn-ghost"><MessageCircle size={17}/>Message</button></div>}</div></div>
-    <div className="mt-6 grid gap-6 xl:grid-cols-[1.2fr_.8fr]"><div className="space-y-6"><div className="card p-6"><h2 className="text-lg font-black">About</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{profile.bio||'No bio added yet.'}</p></div>{p&&<div className="card p-6"><h2 className="text-lg font-black">Player portfolio</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Info label="Sport" value={p.sport}/><Info label="Gender" value={p.gender}/><Info label="Level" value={p.level}/><Info label="District" value={p.district}/><Info label="State" value={p.state}/><Info label="Experience" value={`${p.experience||0} years`}/><Info label="Ranking" value={p.ranking}/></div></div>}{c&&<div className="card p-6"><h2 className="text-lg font-black">Coach portfolio</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Info label="Sport" value={c.sport}/><Info label="Experience" value={`${c.experience||0} years`}/><Info label="Academy" value={c.academy}/><Info label="Verification" value={c.verified?'Verified coach':'Pending verification'}/></div></div>}{p?.achievements?.length>0&&<div className="card p-6"><h2 className="text-lg font-black">Achievements</h2><div className="mt-4 space-y-3">{p.achievements.map(a=><div key={a.id} className="rounded-xl border p-4"><div className="font-bold">{a.title}</div><p className="mt-1 text-sm text-slate-500">{a.description}</p><span className="text-xs text-slate-400">{a.year}</span></div>)}</div></div>}</div><div className="space-y-6"><div className="card p-6"><h2 className="text-lg font-black">Sports identity</h2><div className="mt-4 space-y-4"><Info label="Role" value={profile.role}/><Info label="PIN code" value={own ? profile.pincode||'Not added' : profile.location||'Not added'}/></div></div><div className="card p-6"><h2 className="text-lg font-black">Account</h2><Link to="/notifications" className="mt-3 flex items-center gap-3 rounded-xl p-3 hover:bg-slate-50"><Bell size={18} className="text-orange-500"/>Notifications</Link><Link to="/chat" className="flex items-center gap-3 rounded-xl p-3 hover:bg-slate-50"><MessageCircle size={18} className="text-orange-500"/>Messages</Link></div></div></div>{edit&&<ProfileEditor profile={profile} onClose={()=>setEdit(false)} onSaved={refresh}/>} </div>}
+function ProfileView({profile,own,refresh,edit,setEdit}){
+  const [following,setFollowing]=useState(Boolean(profile?.is_following));
+  const [busy,setBusy]=useState(false);
+  const p=profile?.player_details;
+  const c=profile?.coach_details;
+  useEffect(()=>setFollowing(Boolean(profile?.is_following)),[profile?.user?.username,profile?.is_following]);
+  const follow=async()=>{
+    setBusy(true);
+    try{const response=await API.post(`/users/${profile.user.username}/follow/`);setFollowing(response.data.following);}
+    catch(error){alert(error.response?.data?.detail||'Unable to follow');}
+    finally{setBusy(false);}
+  };
+  return <div className="page-wide">
+    <ProfileCover src={profile.cover_image}/>
+    <div className="-mt-12 px-5 sm:px-8">
+      <div className="card flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end">
+          <Avatar src={profile.photo} name={profile.user?.name} size="h-24 w-24 border-4 border-white shadow-lg"/>
+          <div>
+            <h1 className="text-2xl font-black">{profile.user?.name}</h1>
+            <p className="text-sm text-slate-500">{own&&profile.email?profile.email:`@${profile.user?.username}`} · <span className="font-bold capitalize">{profile.role}</span></p>
+            <div className="mt-3 flex flex-wrap gap-4 text-sm">
+              {own?<Link to="/followers" className="rounded-lg hover:text-orange-600"><b>{profile.followers_count||0}</b> followers</Link>:<span><b>{profile.followers_count||0}</b> followers</span>}
+              {own?<Link to="/connections" className="rounded-lg hover:text-orange-600"><b>{profile.following_count||0}</b> following</Link>:<span><b>{profile.following_count||0}</b> following</span>}
+              {((own&&profile.pincode)||profile.location)&&<span className="flex items-center gap-1 text-slate-500"><MapPin size={15}/>{own&&profile.pincode?`PIN ${profile.pincode}`:profile.location}</span>}
+            </div>
+          </div>
+        </div>
+        {own?<button onClick={()=>setEdit(true)} className="btn-ghost"><Edit3 size={17}/>Edit profile</button>:<div className="flex gap-2">
+          <button onClick={follow} disabled={busy} className={following?'btn-ghost':'btn-primary'}>{following?<Check size={17}/>:<UserPlus size={17}/ >}{busy?'Updating...':following?'Following':'Follow'}</button>
+          <button onClick={async()=>{const response=await API.post('/conversations/',{user_id:profile.user.id});window.location.href=`/chat?conversation=${response.data.id}`}} className="btn-ghost"><MessageCircle size={17}/>Message</button>
+        </div>}
+      </div>
+    </div>
+    <div className="mt-6 grid gap-6 xl:grid-cols-[1.2fr_.8fr]">
+      <div className="space-y-6">
+        <div className="card p-6"><h2 className="text-lg font-black">About</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{profile.bio||'No bio added yet.'}</p></div>
+        {p&&<div className="card p-6"><h2 className="text-lg font-black">Player portfolio</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Info label="Sport" value={p.sport}/><Info label="Gender" value={p.gender}/><Info label="Level" value={p.level}/><Info label="District" value={p.district}/><Info label="State" value={p.state}/><Info label="Experience" value={`${p.experience||0} years`}/><Info label="Ranking" value={p.ranking}/></div></div>}
+        {c&&<div className="card p-6"><h2 className="text-lg font-black">Coach portfolio</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Info label="Sport" value={c.sport}/><Info label="Experience" value={`${c.experience||0} years`}/><Info label="Academy" value={c.academy}/><Info label="Verification" value={c.verified?'Verified coach':'Pending verification'}/></div></div>}
+        {p?.achievements?.length>0&&<div className="card p-6"><h2 className="text-lg font-black">Achievements</h2><div className="mt-4 space-y-3">{p.achievements.map(achievement=><div key={achievement.id} className="rounded-xl border p-4"><div className="font-bold">{achievement.title}</div><p className="mt-1 text-sm text-slate-500">{achievement.description}</p><span className="text-xs text-slate-400">{achievement.year}</span></div>)}</div></div>}
+      </div>
+      <div className="space-y-6">
+        <div className="card p-6"><h2 className="text-lg font-black">Sports identity</h2><div className="mt-4 space-y-4"><Info label="Role" value={profile.role}/><Info label="PIN code" value={own?profile.pincode||'Not added':profile.location||'Not added'}/></div></div>
+        <div className="card p-6"><h2 className="text-lg font-black">Account</h2><Link to="/notifications" className="mt-3 flex items-center gap-3 rounded-xl p-3 hover:bg-slate-50"><Bell size={18} className="text-orange-500"/>Notifications</Link><Link to="/chat" className="flex items-center gap-3 rounded-xl p-3 hover:bg-slate-50"><MessageCircle size={18} className="text-orange-500"/>Messages</Link></div>
+      </div>
+    </div>
+    {edit&&<ProfileEditor profile={profile} onClose={()=>setEdit(false)} onSaved={refresh}/>}
+  </div>;
+}
 function Info({label,value}){return <div><div className="text-xs font-bold uppercase tracking-wide text-slate-400">{label}</div><div className="mt-1 font-bold text-slate-700">{value||'Not added'}</div></div>}
 
 function Notifications(){const [items,setItems]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const load=async()=>{setLoading(true);setError('');try{const r=await API.get('/notifications/');setItems(r.data)}catch{setError('Could not load notifications. Try again.')}finally{setLoading(false)}};useEffect(()=>{load()},[]);const mark=async()=>{try{await API.post('/notifications/');await load()}catch{setError('Could not mark notifications as read. Try again.')}};return <div className="page-wide"><PageHead icon={Bell} title="Notifications" sub="Updates about applications, follows, likes and messages."/><div className="mb-4 flex justify-end"><button onClick={mark} className="btn-ghost" disabled={loading}><Check size={17}/>Mark all as read</button></div>{error?<InlineError message={error} onRetry={load}/>:loading?<Loader/>:<div className="card divide-y">{items.map(n=><div key={n.id} className={`flex items-start gap-4 p-5 ${!n.read?'bg-orange-50/50':''}`}><div className="rounded-full bg-orange-100 p-2 text-orange-600"><Bell size={17}/></div><div className="flex-1"><p className="text-sm font-semibold">{n.message}</p><span className="text-xs text-slate-400">{new Date(n.created_at).toLocaleString()}</span></div>{!n.read&&<span className="mt-2 h-2 w-2 rounded-full bg-orange-500"/>}</div>)}{!items.length&&<div className="p-10"><Empty title="You're all caught up" text="New notifications will appear here."/></div>}</div>}</div>}
@@ -591,7 +698,8 @@ function Field({label,type='text',value,onChange,required,defaultValue,name,inpu
 function AuthPage({register=false}){const {login,register:reg}=useAuth();const nav=useNavigate();const [role,setRole]=useState('player');const [d,setD]=useState({});const [busy,setBusy]=useState(false);const set=(k,v)=>setD(x=>({...x,[k]:v,...(k==='state'?{district:''}:{})}));const submit=async e=>{e.preventDefault();setBusy(true);try{if(register){const fd=new FormData();Object.entries(d).forEach(([k,v])=>{if(k==='other_sport')return;if(k==='sport'&&v==='Other')v=d.other_sport;if(v!==undefined&&v!==null&&v!=='')fd.append(k,v)});fd.append('username',(d.email||'').trim().toLowerCase());fd.append('role',role);await reg(fd)}else await login({username:d.username,password:d.password});nav('/')}catch(e){alert(e.response?.data?.detail||JSON.stringify(e.response?.data)||'Unable to continue')}finally{setBusy(false)}};return <div className="flex min-h-screen bg-slate-100"><div className="hidden w-1/2 items-center justify-center bg-gradient-to-br from-orange-50 via-white to-sky-50 p-12 lg:flex"><div className="max-w-xl text-slate-900"><div className="mb-10 flex items-center gap-4"><img src="/athlenet-nav-mark.png" alt="Athlenet mark" className="h-16 w-16 object-contain"/><img src="/athlenet-nav-wordmark.png" alt="Athlenet" className="h-12 w-48 object-contain"/></div><div className="text-5xl font-black">Play. Connect.<br/><span className="text-orange-600">Grow.</span></div><p className="mt-5 max-w-lg text-slate-600">A professional sports network for players, coaches and sports communities.</p><div className="mt-8 grid grid-cols-3 gap-3 text-sm"><div className="rounded-2xl border border-white bg-white/80 p-4 shadow-sm"><span className="text-slate-500">Verified</span><br/><b className="text-slate-900">Coaches</b></div><div className="rounded-2xl border border-white bg-white/80 p-4 shadow-sm"><span className="text-slate-500">Sports</span><br/><b className="text-slate-900">Opportunities</b></div><div className="rounded-2xl border border-white bg-white/80 p-4 shadow-sm"><span className="text-slate-500">Local</span><br/><b className="text-slate-900">News</b></div></div></div></div><div className="flex w-full items-center justify-center bg-white p-5 sm:p-10 lg:w-1/2"><form onSubmit={submit} className="w-full max-w-2xl"><div className="mb-6 lg:hidden"><img src="/athlenet-logo.jpeg" className="h-20 w-28 object-contain"/></div><h1 className="text-3xl font-black">{register?'Create your Athlenet account':'Welcome back'}</h1><p className="mt-2 text-sm text-slate-500">{register?'Choose your role and build your sports identity.':'Sign in to continue to your sports network.'}</p>{register&&<div className="mt-6 grid grid-cols-3 gap-2">{[['player','Player'],['coach','Coach'],['user','General User']].map(([v,l])=><button type="button" key={v} onClick={()=>setRole(v)} className={`rounded-xl border p-3 text-sm font-bold ${role===v?'border-orange-400 bg-orange-50 text-orange-700':'border-slate-200'}`}>{l}</button>)}</div>}<div className="mt-6 grid gap-4 md:grid-cols-2">{register&&<><Field label="First name" value={d.first_name||''} onChange={v=>set('first_name',v)} required/><Field label="Last name" value={d.last_name||''} onChange={v=>set('last_name',v)} required/><Field label="Email address" type="email" value={d.email||''} onChange={v=>set('email',v)} required/></>}{!register&&<Field label="Email or username" value={d.username||''} onChange={v=>set('username',v)} required/>}<Field label="Password" type="password" value={d.password||''} onChange={v=>set('password',v)} required/>{register&&<><div><label className="label" htmlFor="marital-status">Marital status</label><select id="marital-status" value={d.marital_status||''} onChange={e=>set('marital_status',e.target.value)} required className="input"><option value="">Select marital status</option><option value="Single">Single</option><option value="Married">Married</option><option value="Divorced">Divorced</option><option value="Prefer not to share">Prefer not to share</option></select></div>{(role==='player'||role==='coach'||role==='user')&&<div><label className="label" htmlFor="registration-gender">Gender</label><select id="registration-gender" value={d.gender||''} onChange={e=>set('gender',e.target.value)} required={role!=='coach'} className="input"><option value="">Select gender</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option><option value="Prefer not to say">Prefer not to say</option></select></div>}</>}{register&&<><div><label className="label" htmlFor="registration-mobile">Mobile number</label><input id="registration-mobile" name="phone" type="tel" value={d.phone||''} onChange={e=>{const digits=e.target.value.replace(/\D/g,'').slice(0,10);const value=digits&&!/[6-9]/.test(digits[0])?'':digits;set('phone',value);e.target.setCustomValidity([...value].some(digit=>value.split(digit).length-1>6)?'A digit may appear at most 6 times.':'')}} required inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} title="Enter 10 digits starting with 6, 7, 8, or 9. No digit may appear more than 6 times." className="input"/></div><Field label="PIN code (India)" name="pincode" value={d.pincode||''} onChange={v=>set('pincode',v.replace(/\D/g,'').slice(0,6))} inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} required helperText="Enter a 6-digit Indian PIN code for local sports updates."/>{(role==='coach'||role==='player')&&<><div><label className="label" htmlFor="date-of-birth">Date of birth</label><input id="date-of-birth" name="date_of_birth" type="date" value={d.date_of_birth||''} onChange={e=>set('date_of_birth',e.target.value)} max={new Date().toISOString().slice(0,10)} className="input"/></div><div><label className="label" htmlFor="registration-sport">{role==='player'?'Sports interest':'Sport'}</label><select id="registration-sport" value={d.sport||''} onChange={e=>set('sport',e.target.value)} required className="input"><option value="">Select a sport</option>{SPORTS.map(sport=><option key={sport} value={sport}>{sport}</option>)}<option value="Other">Other</option></select>{d.sport==='Other'&&<input aria-label="Enter another sport" placeholder="Type your sport" value={d.other_sport||''} onChange={e=>set('other_sport',e.target.value)} required maxLength={50} className="input mt-2"/>}</div><Field label="Experience (years)" type="number" min="0" step="1" value={d.experience??''} onChange={v=>set('experience',v)}/></>}{role==='coach'&&<><Field label="Coaching academy" value={d.academy||''} onChange={v=>set('academy',v)}/><FileField label="Profile photo" onChange={f=>set('photo',f)} accept="image/*" maxSize={1024*1024}/><FileField label="Coaching certificate" onChange={f=>set('certificate',f)} accept=".pdf,.jpg,.jpeg,.png"/></>}{role==='player'&&<><Field label="Level" value={d.level||''} onChange={v=>set('level',v)}/><Field label="District" name="district" state={d.state||''} value={d.district||''} onChange={v=>set('district',v)}/><Field label="State" name="state" value={d.state||''} onChange={v=>set('state',v)}/><Field label="Achievement title" value={d.achievement_title||''} onChange={v=>set('achievement_title',v)}/><Field label="Achievement year" type="number" value={d.achievement_year||''} onChange={v=>set('achievement_year',v)}/><FileField label="Achievement document" onChange={f=>set('achievement_proof',f)} accept=".pdf,.jpg,.jpeg,.png"/><FileField label="Profile photo" onChange={f=>set('photo',f)} accept="image/*" maxSize={1024*1024}/></>}</>}</div><button disabled={busy} className="btn-primary mt-6 w-full">{busy?'Please wait...':register?'Create account':'Sign in'}</button><div className="mt-5 text-center text-sm text-slate-500">{register?'Already have an account? ':'New to Athlenet? '}<Link className="font-bold text-orange-600" to={register?'/login':'/register'}>{register?'Sign in':'Create an account'}</Link></div></form></div></div>}
 function FileField({label,onChange,accept,maxSize=5*1024*1024}){return <div><label className="label">{label}</label><input type="file" accept={accept} onChange={e=>{const file=e.target.files?.[0];if(file&&file.size>maxSize){alert(`${label} must not exceed ${maxSize===1024*1024?'1 MB':'5 MB'}.`);e.target.value='';return}onChange(file)}} className="block w-full rounded-xl border border-slate-200 p-3 text-sm"/><p className="mt-1 text-xs text-slate-500">Maximum file size: {maxSize===1024*1024?'1 MB':'5 MB'}.</p></div>}
 
-function App(){return <AuthProvider><BrowserRouter><Routes><Route path="/login" element={<AuthGate><AuthPage/></AuthGate>}/><Route path="/register" element={<AuthGate><AuthPage register/></AuthGate>}/><Route path="/*" element={<PublicHome/>}/></Routes></BrowserRouter></AuthProvider>}
+function App(){return <AuthProvider><BrowserRouter><Routes><Route path="/login" element={<AuthGate><AuthPage/></AuthGate>}/><Route path="/register" element={<RegistrationGate/>}/><Route path="/*" element={<PublicHome/>}/></Routes></BrowserRouter></AuthProvider>}
 function AuthGate({children}){const {user,loading}=useAuth();if(loading)return <Loader/>;return user?<Navigate to="/" replace/>:children;}
+function RegistrationGate(){const {user,loading,register,completeRegistration}=useAuth();if(loading)return <Loader/>;return user?<Navigate to="/" replace/>:<RegistrationFlow register={register} completeRegistration={completeRegistration}/>;}
 
 createRoot(document.getElementById('root')).render(<App/>);

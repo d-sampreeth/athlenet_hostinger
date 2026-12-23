@@ -15,6 +15,7 @@ Express + PostgreSQL replacement for the Django REST backend in the supplied Ath
 - `GET /api/connections/`, `/api/followers/`
 - `GET /api/news/`, `/api/notifications/`, `POST /api/notifications/`
 - `GET /api/search/`
+- `GET /api/admin/verifications/`, `PATCH /api/admin/verifications/:role/:id/`
 - `GET/POST /api/conversations/`, `GET/POST /api/conversations/:id/messages/`
 
 Trailing slashes are optional in Express.
@@ -38,7 +39,8 @@ The test starts a temporary API process, exercises the feed, profile, connection
 
 1. Install PostgreSQL and create a database named `athlenet`.
 2. Copy `.env.example` to `.env` and edit `DATABASE_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `FRONTEND_ORIGINS`.
-3. Run:
+3. To enable document reviews, set `ADMIN_USERNAMES` to a comma-separated list of existing account usernames, for example `ADMIN_USERNAMES=siteadmin`. Only those authenticated accounts can access the verification review page and approve or reject submitted documents.
+4. Run:
 
 ```powershell
 npm install
@@ -71,7 +73,7 @@ SUPABASE_MEDIA_BUCKET=athlenet-media
 SUPABASE_DOCUMENTS_BUCKET=athlenet-documents
 ```
 
-Never put the service-role key in frontend environment variables or commit it. The media bucket must allow public reads for profile photos, profile covers, post images, and opportunity images. The documents bucket can remain private; the API issues short-lived signed URLs for stored certificates and achievement proofs only to the document owner's profile response. Profile, cover, post, and opportunity images accept JPEG, PNG, GIF, or WebP; documents accept JPEG, PNG, WebP, or PDF. Profile photos are limited to 1 MB, and all files to 5 MB.
+Never put the service-role key in frontend environment variables or commit it. The media bucket must allow public reads for profile photos, profile covers, post images, and opportunity images. The documents bucket can remain private; the API issues short-lived signed URLs for stored certificates and achievement proofs only to their owner and allowlisted verification reviewers. Coach certificates and player achievement proofs are submitted for review from the profile editor; uploading a document does not automatically verify an account.
 
 New database references are permanent Supabase public URLs for media and `supabase-storage://` object references for private documents. API responses also normalize `supabase-storage://athlenet-media/...` references into public URLs for post images, author/profile photos, profile covers, and opportunity images. Public image URLs do not expire; signed URLs are reserved for owner-authorized private documents. Profile-cover and opportunity image references use additive nullable/defaulted columns; startup applies the schema additions without altering existing rows. Existing `/media/...` references remain supported while their original files are available. The migration utility is dry-run by default; before applying it, make a database backup and ensure the original `uploads` directory is present on the same host as the target database:
 
@@ -90,6 +92,6 @@ The migration uploads verified files and updates only matching database referenc
 2. Django password hashes cannot be verified by bcryptjs directly. Existing users need a password-reset flow or a separately planned one-time password migration.
 3. New user uploads are stored in Supabase Storage. Legacy `/media/...` files are still served from `uploads/` until migrated; run the documented dry-run migration and preserve a backup before applying it on the host that has the original files.
 4. Configure a persistent PostgreSQL service and automated backups for production.
-5. The original Django admin interface is not recreated. Manage records through API/database tools or build an admin panel.
+5. The original Django admin interface is not recreated. Verification reviews are limited to the small allowlisted review page controlled by `ADMIN_USERNAMES`; manage other records through database/API tools.
 6. Real-time WebSockets are not included; messages are currently delivered through REST endpoints and polling.
 7. Review and test every workflow against your frontend before replacing the Django service. This implementation preserves the principal route names and response shapes, but is not a byte-for-byte Django compatibility layer.
