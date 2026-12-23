@@ -2,6 +2,14 @@ import { query } from './db.js';
 import { resolveMediaReference, resolvePrivateReference } from './storage.js';
 export const asyncHandler = fn => (req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 export const clean = v => String(v ?? '').trim();
+export function formatDate(value){
+ if(value==null)return null;
+ if(value instanceof Date){
+  const year=value.getFullYear(),month=String(value.getMonth()+1).padStart(2,'0'),day=String(value.getDate()).padStart(2,'0');
+  return `${year}-${month}-${day}`;
+ }
+ return String(value).slice(0,10);
+}
 export function validExperience(value){
  const text=clean(value);if(!text)return true;if(!/^\d+$/.test(text))return false;
  const years=Number(text);return Number.isSafeInteger(years)&&years<=2147483647;
@@ -45,8 +53,10 @@ export async function postData(id,viewerId){
  const r=await query(`SELECT p.*,u.username,u.first_name,u.last_name,pr.role,pr.photo,
  (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) likes_count,
  (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) comments_count,
- EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=$2) liked
+ (SELECT COUNT(*) FROM post_reposts rp WHERE rp.post_id=p.id) reposts_count,
+ EXISTS(SELECT 1 FROM likes l WHERE l.post_id=p.id AND l.user_id=$2) liked,
+ EXISTS(SELECT 1 FROM post_reposts rp WHERE rp.post_id=p.id AND rp.user_id=$2) reposted
  FROM posts p JOIN users u ON u.id=p.author_id LEFT JOIN profiles pr ON pr.user_id=u.id WHERE p.id=$1`,[id,viewerId]);
- if(!r.rowCount)return null;const p=r.rows[0];return {...p,image:resolveMediaReference(p.image),author:{id:p.author_id,username:p.username,first_name:p.first_name,last_name:p.last_name,name:`${p.first_name||''} ${p.last_name||''}`.trim()||p.username,role:p.role,photo:resolveMediaReference(p.photo)},liked:p.liked,likes_count:Number(p.likes_count),comments_count:Number(p.comments_count)};
+ if(!r.rowCount)return null;const p=r.rows[0];return {...p,image:resolveMediaReference(p.image),author:{id:p.author_id,username:p.username,first_name:p.first_name,last_name:p.last_name,name:`${p.first_name||''} ${p.last_name||''}`.trim()||p.username,role:p.role,photo:resolveMediaReference(p.photo)},liked:p.liked,likes_count:Number(p.likes_count),comments_count:Number(p.comments_count),reposted:p.reposted,reposts_count:Number(p.reposts_count)};
 }
 export async function notify(userId,message,link=''){await query('INSERT INTO notifications(user_id,message,link) VALUES($1,$2,$3)',[userId,message,link]);}

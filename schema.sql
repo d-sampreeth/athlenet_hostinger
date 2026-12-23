@@ -46,9 +46,12 @@ UPDATE player_profiles pp SET verification_status=CASE WHEN pp.verified THEN 've
 CREATE TABLE IF NOT EXISTS opportunities (
  id BIGSERIAL PRIMARY KEY, coach_id BIGINT NOT NULL REFERENCES coach_profiles(id) ON DELETE CASCADE,
  title VARCHAR(180) NOT NULL, description TEXT NOT NULL, sport VARCHAR(50) NOT NULL, location VARCHAR(150) NOT NULL,
- event_date DATE NOT NULL, last_date DATE NOT NULL, eligibility TEXT DEFAULT '', slots INT DEFAULT 20,
+ event_date DATE NOT NULL, event_end_date DATE NOT NULL, last_date DATE NOT NULL, eligibility TEXT DEFAULT '', slots INT DEFAULT 20,
  created_at TIMESTAMPTZ DEFAULT NOW(), active BOOLEAN DEFAULT TRUE, image TEXT DEFAULT ''
 );
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS event_end_date DATE;
+UPDATE opportunities SET event_end_date=event_date WHERE event_end_date IS NULL;
+ALTER TABLE opportunities ALTER COLUMN event_end_date SET NOT NULL;
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS image TEXT DEFAULT '';
 CREATE TABLE IF NOT EXISTS opportunity_applications (
  id BIGSERIAL PRIMARY KEY, opportunity_id BIGINT NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
@@ -67,6 +70,11 @@ CREATE TABLE IF NOT EXISTS comments (
 CREATE TABLE IF NOT EXISTS likes (
  id BIGSERIAL PRIMARY KEY, post_id BIGINT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(post_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS post_reposts (
+ id BIGSERIAL PRIMARY KEY, post_id BIGINT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+ user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ DEFAULT NOW(),
+ UNIQUE(post_id,user_id)
 );
 CREATE TABLE IF NOT EXISTS follows (
  id BIGSERIAL PRIMARY KEY, follower_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -94,6 +102,7 @@ CREATE TABLE IF NOT EXISTS notifications (
  message VARCHAR(255) NOT NULL, link VARCHAR(255) DEFAULT '', read BOOLEAN DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_post_reposts_created ON post_reposts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_follows_following ON follows(following_id);
 CREATE INDEX IF NOT EXISTS idx_opportunities_created ON opportunities(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,created_at);

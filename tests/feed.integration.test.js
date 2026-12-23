@@ -256,12 +256,36 @@ test('authenticated community feed, profile, and post interactions', { timeout: 
     const secondPage = await call('/feed/?source=all&page=2&limit=2', tokens[0]);
     assert.equal(new Set([...firstPage.results, ...secondPage.results].map(post => String(post.id))).size, 4);
 
+    const selfRepost = await fetch(`${api}/posts/${published.id}/repost/`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokens[0]}` },
+    });
+    assert.equal(selfRepost.status, 400, 'Authors cannot repost their own posts.');
+
+    const repost = await call(`/posts/${published.id}/repost/`, tokens[1], { method: 'POST' });
+    assert.deepEqual(repost, { reposted: true, count: 1 });
+    const duplicateRepost = await call(`/posts/${published.id}/repost/`, tokens[1], { method: 'POST' });
+    assert.deepEqual(duplicateRepost, { reposted: true, count: 1 });
+    const viewerPosts = await call('/posts/', tokens[1]);
+    const repostedPost = viewerPosts.find(post => String(post.id) === String(published.id));
+    assert.equal(repostedPost.reposted, true);
+    assert.equal(repostedPost.reposts_count, 1);
+    const repostFeed = await call('/feed/?source=all&page=1&limit=50', tokens[0]);
+    assert.ok(repostFeed.results.some(post =>
+      String(post.id) === String(published.id) && String(post.reposted_by?.id) === String(viewers[1].id),
+    ), 'The community feed identifies the member who reposted the post.');
+    const canceledRepost = await call(`/posts/${published.id}/repost/`, tokens[1], { method: 'DELETE' });
+    assert.deepEqual(canceledRepost, { reposted: false, count: 0 });
+    const repostAgain = await call(`/posts/${published.id}/repost/`, tokens[1], { method: 'POST' });
+    assert.deepEqual(repostAgain, { reposted: true, count: 1 });
+
     await call(`/posts/${published.id}/comments/`, tokens[1], { method: 'POST', body: { text: `${prefix} deletion comment` } });
     await call(`/posts/${published.id}/like/`, tokens[1], { method: 'POST' });
     await call(`/posts/${published.id}/`, tokens[0], { method: 'DELETE' });
     assert.equal((await pool.query('SELECT 1 FROM posts WHERE id=$1', [published.id])).rowCount, 0);
     assert.equal((await pool.query('SELECT 1 FROM comments WHERE post_id=$1', [published.id])).rowCount, 0);
     assert.equal((await pool.query('SELECT 1 FROM likes WHERE post_id=$1', [published.id])).rowCount, 0);
+    assert.equal((await pool.query('SELECT 1 FROM post_reposts WHERE post_id=$1', [published.id])).rowCount, 0);
     assert.equal((await pool.query('SELECT 1 FROM notifications WHERE link=$1', [`/posts/${published.id}`])).rowCount, 0);
     const afterDelete = await call('/posts/', tokens[1]);
     assert.ok(afterDelete.every(post => String(post.id) !== String(published.id)));

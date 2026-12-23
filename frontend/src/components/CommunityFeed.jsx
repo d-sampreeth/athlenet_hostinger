@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { Repeat2 } from 'lucide-react';
 import { API } from '../api';
 import PostActions from './PostActions';
 import PersistentImage from './PersistentImage';
@@ -44,7 +45,7 @@ export default function CommunityFeed({ currentUserId, hasPincode }) {
       const results = Array.isArray(data.results) ? data.results : [];
       setPosts((prev) => {
         const merged = pg === 1 ? results : [...prev, ...results];
-        return [...new Map(merged.map((post) => [post.id, post])).values()];
+        return [...new Map(merged.map((post) => [post.feed_item_id || `post-${post.id}`, post])).values()];
       });
       setHasNext(data.has_next);
       setFallback(data.fallback);
@@ -108,7 +109,16 @@ export default function CommunityFeed({ currentUserId, hasPincode }) {
           const name = authorName(p);
           const author = p.author;
           return (
-            <article key={p.id} className="rounded-2xl border border-slate-200 bg-white">
+            <article key={p.feed_item_id || `post-${p.id}`} id={p.feed_item_id || `post-${p.id}`} className="rounded-2xl border border-slate-200 bg-white">
+              {p.reposted_by && (
+                <div className="flex items-center gap-2 px-5 pt-4 text-sm font-semibold text-slate-500">
+                  <Repeat2 size={16} />
+                  <Link to={`/profile/${p.reposted_by.username}`} className="text-slate-700 hover:text-orange-600">
+                    {p.reposted_by.name}
+                  </Link>
+                  reposted
+                </div>
+              )}
               <div className="flex items-center gap-3 p-5 pb-3">
                 {author?.username ? (
                   <Link to={`/profile/${author.username}`} aria-label={`View ${name}'s profile`}>
@@ -144,6 +154,7 @@ export default function CommunityFeed({ currentUserId, hasPincode }) {
               <PostActions
                 post={p}
                 currentUserId={currentUserId}
+                onReposted={() => load(source, 1)}
                 onDeleted={(id) => setPosts((current) => current.filter((post) => post.id !== id))}
               />
             </article>

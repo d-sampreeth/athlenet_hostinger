@@ -1,21 +1,24 @@
 import { useState } from 'react';
-import { Heart, MessageSquare, Send, Trash2 } from 'lucide-react';
+import { Heart, MessageSquare, Repeat2, Send, Share2, Trash2 } from 'lucide-react';
 import { API } from '../api';
 
 function errorMessage(error, fallback) {
   return error.response?.data?.detail || fallback;
 }
 
-export default function PostActions({ post, currentUserId, onDeleted }) {
+export default function PostActions({ post, currentUserId, onDeleted, onReposted }) {
   const [liked, setLiked] = useState(post.liked);
   const [likeCount, setLikeCount] = useState(post.likes_count || 0);
   const [commentsCount, setCommentsCount] = useState(post.comments_count || 0);
+  const [reposted, setReposted] = useState(Boolean(post.reposted));
+  const [repostsCount, setRepostsCount] = useState(post.reposts_count || 0);
   const [comments, setComments] = useState([]);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [shareStatus, setShareStatus] = useState('');
 
   const toggleLike = async () => {
     setBusy(true);
@@ -68,6 +71,53 @@ export default function PostActions({ post, currentUserId, onDeleted }) {
     }
   };
 
+  const toggleRepost = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = reposted
+        ? await API.delete(`/posts/${post.id}/repost/`)
+        : await API.post(`/posts/${post.id}/repost/`);
+      setReposted(response.data.reposted);
+      setRepostsCount(response.data.count);
+      onReposted?.();
+    } catch (e) {
+      setError(errorMessage(e, 'Unable to update your repost.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sharePost = async () => {
+    setError('');
+    setShareStatus('');
+    const username = post.author?.username;
+    const shareUrl = username
+      ? new URL(`/profile/${encodeURIComponent(username)}#post-${post.id}`, window.location.origin).toString()
+      : window.location.href;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Post by ${post.author?.name || username || 'Athlenet member'}`,
+          text: post.content,
+          url: shareUrl,
+        });
+        return;
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
+      await navigator.clipboard.writeText(shareUrl);
+      setShareStatus('Post link copied.');
+    } catch {
+      setError('Unable to share or copy this post link.');
+    }
+  };
+
   const deletePost = async () => {
     if (!window.confirm('Delete this post? This cannot be undone.')) return;
     setBusy(true);
@@ -91,8 +141,10 @@ export default function PostActions({ post, currentUserId, onDeleted }) {
           disabled={busy}
           aria-pressed={liked}
           className={`flex items-center gap-2 font-bold disabled:opacity-50 ${liked ? 'text-orange-600' : 'text-slate-500'}`}
+          aria-label={`Like (${likeCount})`}
         >
           <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
+          <span>Like</span>
           {likeCount}
         </button>
         <button
@@ -100,9 +152,33 @@ export default function PostActions({ post, currentUserId, onDeleted }) {
           onClick={toggleComments}
           className="flex items-center gap-2 font-bold text-slate-500 hover:text-orange-600"
           aria-expanded={commentsOpen}
+          aria-label={`Comment (${commentsCount})`}
         >
           <MessageSquare size={18} />
+          <span>Comment</span>
           {commentsCount}
+        </button>
+        {String(currentUserId) !== String(post.author?.id) && (
+          <button
+            type="button"
+            onClick={toggleRepost}
+            disabled={busy}
+            aria-pressed={reposted}
+            aria-label={`${reposted ? 'Undo repost' : 'Repost'} (${repostsCount})`}
+            className={`flex items-center gap-2 font-bold disabled:opacity-50 ${reposted ? 'text-emerald-700' : 'text-slate-500 hover:text-orange-600'}`}
+          >
+            <Repeat2 size={18} />
+            <span>{reposted ? 'Reposted' : 'Repost'}</span>
+            {repostsCount}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={sharePost}
+          className="flex items-center gap-2 font-bold text-slate-500 hover:text-orange-600"
+        >
+          <Share2 size={18} />
+          Share
         </button>
         {currentUserId === post.author?.id && (
           <button
@@ -118,6 +194,7 @@ export default function PostActions({ post, currentUserId, onDeleted }) {
       </div>
 
       {error && <p role="alert" className="px-5 pb-3 text-sm text-red-600">{error}</p>}
+      {shareStatus && <p role="status" className="px-5 pb-3 text-sm text-emerald-700">{shareStatus}</p>}
 
       {commentsOpen && (
         <div className="border-t border-slate-100 bg-slate-50 px-5 py-4">

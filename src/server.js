@@ -6,13 +6,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initDb, pool, query } from './db.js';
 import { requireAuth, issueTokens } from './middleware/auth.js';
-import { asyncHandler, clean, validPassword, validMobile, validExperience, normalizePhone, userMini, profileData, postData, notify } from './utils.js';
+import { asyncHandler, clean, validPassword, validMobile, validExperience, normalizePhone, userMini, profileData, postData, notify, formatDate } from './utils.js';
 import { listUserImages, removeStoredAssets, resolveMediaReference, resolveStoredReference, UploadError, uploadAssets, validateUploadFile } from './storage.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
 
 const app=express();
+const validISODate=value=>{
+ const date=String(value??'');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
+ const parsed=new Date(`${date}T00:00:00.000Z`);
+ return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===date;
+};
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const uploadDir=path.resolve(__dirname,'../uploads');
 const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:3}});
@@ -172,21 +178,24 @@ app.get('/api/opportunities',...auth(async(req,res)=>{
  FROM opportunities o JOIN coach_profiles cp ON cp.id=o.coach_id JOIN profiles p ON p.id=cp.profile_id JOIN users u ON u.id=p.user_id WHERE o.active=true`;
  const vals=[req.user.id];for(const k of ['sport','location'])if(req.query[k]){vals.push(`%${req.query[k]}%`);sql+=` AND o.${k} ILIKE $${vals.length}`;}
  if(req.query.q){vals.push(`%${req.query.q}%`);sql+=` AND (o.title ILIKE $${vals.length} OR o.description ILIKE $${vals.length} OR o.sport ILIKE $${vals.length} OR o.location ILIKE $${vals.length} OR o.eligibility ILIKE $${vals.length})`;}
- sql+=' ORDER BY o.created_at DESC';const r=await query(sql,vals);res.json(r.rows.map(o=>({...o,image:resolveMediaReference(o.image),coach_name:`${o.first_name||''} ${o.last_name||''}`.trim()||o.username,coach_verified:o.verified})));
+ sql+=' ORDER BY o.created_at DESC';const r=await query(sql,vals);res.json(r.rows.map(o=>({...o,event_date:formatDate(o.event_date),event_end_date:formatDate(o.event_end_date),last_date:formatDate(o.last_date),image:resolveMediaReference(o.image),coach_name:`${o.first_name||''} ${o.last_name||''}`.trim()||o.username,coach_verified:o.verified})));
 }));
 app.post('/api/opportunities',...auth(upload.single('image')),validateUploadedFiles,asyncHandler(async(req,res)=>{
  const cp=(await query('SELECT id FROM coach_profiles WHERE profile_id=(SELECT id FROM profiles WHERE user_id=$1)',[req.user.id])).rows[0];if(!cp)return res.status(403).json({detail:'Only coaches can create opportunities.'});
- const d=req.body;if(!d.title||!d.description||!d.sport||!d.location||!d.event_date||!d.last_date)return res.status(400).json({detail:'Please provide all required opportunity fields.'});
+ const d=req.body,eventDate=clean(d.event_date),eventEndDate=clean(d.event_end_date||d.event_date),lastDate=clean(d.last_date);
+ if(!d.title||!d.description||!d.sport||!d.location||!eventDate||!lastDate)return res.status(400).json({detail:'Please provide all required opportunity fields.'});
+ if(!validISODate(eventDate)||!validISODate(eventEndDate)||!validISODate(lastDate))return res.status(400).json({detail:'Please provide valid event and application dates.'});
+ if(eventEndDate<eventDate)return res.status(400).json({detail:'The tournament end date cannot be before its start date.'});
  const {references,uploaded}=await uploadAssets({image:req.file},req.user.id);
  try {
-  const r=await query(`INSERT INTO opportunities(coach_id,title,description,sport,location,event_date,last_date,eligibility,slots,image) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,[cp.id,d.title,d.description,d.sport,d.location,d.event_date,d.last_date,d.eligibility||'',Number(d.slots)||20,references.image||'']);
-  res.status(201).json({...r.rows[0],image:resolveMediaReference(r.rows[0].image)});
+  const r=await query(`INSERT INTO opportunities(coach_id,title,description,sport,location,event_date,event_end_date,last_date,eligibility,slots,image) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,[cp.id,d.title,d.description,d.sport,d.location,eventDate,eventEndDate,lastDate,d.eligibility||'',Number(d.slots)||20,references.image||'']);
+  res.status(201).json({...r.rows[0],event_date:formatDate(r.rows[0].event_date),event_end_date:formatDate(r.rows[0].event_end_date),last_date:formatDate(r.rows[0].last_date),image:resolveMediaReference(r.rows[0].image)});
  } catch(error) {
   try { await removeStoredAssets(uploaded); } catch(cleanupError) { console.error('Failed to clean up opportunity uploads.',cleanupError); }
   throw error;
  }
 }));
-app.get('/api/opportunities/:id',...auth(async(req,res)=>{const r=await query(`SELECT o.*,cp.verified,u.username,(SELECT COUNT(*) FROM opportunity_applications a WHERE a.opportunity_id=o.id) application_count FROM opportunities o JOIN coach_profiles cp ON cp.id=o.coach_id JOIN profiles p ON p.id=cp.profile_id JOIN users u ON u.id=p.user_id WHERE o.id=$1`,[req.params.id]);if(!r.rowCount)return res.status(404).json({detail:'Not found.'});res.json({...r.rows[0],image:resolveMediaReference(r.rows[0].image)});}));
+app.get('/api/opportunities/:id',...auth(async(req,res)=>{const r=await query(`SELECT o.*,cp.verified,u.username,(SELECT COUNT(*) FROM opportunity_applications a WHERE a.opportunity_id=o.id) application_count FROM opportunities o JOIN coach_profiles cp ON cp.id=o.coach_id JOIN profiles p ON p.id=cp.profile_id JOIN users u ON u.id=p.user_id WHERE o.id=$1`,[req.params.id]);if(!r.rowCount)return res.status(404).json({detail:'Not found.'});res.json({...r.rows[0],event_date:formatDate(r.rows[0].event_date),event_end_date:formatDate(r.rows[0].event_end_date),last_date:formatDate(r.rows[0].last_date),image:resolveMediaReference(r.rows[0].image)});}));
 app.post('/api/opportunities/:id',...auth(async(req,res)=>{
  const d=req.body;const pp=(await query('SELECT id FROM player_profiles WHERE profile_id=(SELECT id FROM profiles WHERE user_id=$1)',[req.user.id])).rows[0];if(!pp)return res.status(403).json({detail:'Only players can apply.'});
  const o=(await query('SELECT * FROM opportunities WHERE id=$1 AND active=true',[req.params.id])).rows[0];if(!o)return res.status(404).json({detail:'Opportunity not found.'});
@@ -222,6 +231,20 @@ app.delete('/api/posts/:id',...auth(async(req,res)=>{
   throw error;
  }finally{client.release();}
 }));
+app.post('/api/posts/:id/repost',...auth(async(req,res)=>{
+ const post=(await query('SELECT author_id FROM posts WHERE id=$1',[req.params.id])).rows[0];if(!post)return res.status(404).json({detail:'Post not found.'});
+ if(String(post.author_id)===String(req.user.id))return res.status(400).json({detail:'You cannot repost your own post.'});
+ const inserted=await query('INSERT INTO post_reposts(post_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id',[req.params.id,req.user.id]);
+ if(inserted.rowCount)await notify(post.author_id,`${req.user.username} reposted your post.`,`/posts/${req.params.id}`);
+ const count=await query('SELECT COUNT(*) AS count FROM post_reposts WHERE post_id=$1',[req.params.id]);
+ res.status(inserted.rowCount?201:200).json({reposted:true,count:Number(count.rows[0].count)});
+}));
+app.delete('/api/posts/:id/repost',...auth(async(req,res)=>{
+ const post=(await query('SELECT id FROM posts WHERE id=$1',[req.params.id])).rows[0];if(!post)return res.status(404).json({detail:'Post not found.'});
+ await query('DELETE FROM post_reposts WHERE post_id=$1 AND user_id=$2',[req.params.id,req.user.id]);
+ const count=await query('SELECT COUNT(*) AS count FROM post_reposts WHERE post_id=$1',[req.params.id]);
+ res.json({reposted:false,count:Number(count.rows[0].count)});
+}));
 app.post('/api/posts/:id/like',...auth(async(req,res)=>{
  const post=(await query('SELECT author_id FROM posts WHERE id=$1',[req.params.id])).rows[0];if(!post)return res.status(404).json({detail:'Post not found.'});
  const found=await query('SELECT id FROM likes WHERE post_id=$1 AND user_id=$2',[req.params.id,req.user.id]);let liked;
@@ -243,7 +266,15 @@ app.get('/api/feed',...auth(async(req,res)=>{
 
  const sports=[...new Set([...(profile.interests||'').split(',').map(s=>s.trim().toLowerCase()),profile.coach_sport?.trim().toLowerCase(),profile.player_sport?.trim().toLowerCase()].filter(Boolean))];
  const reason=source==='interest'?"'interest'::text":source==='nearby'?"'nearby'::text":'NULL::text';
- let sql=`SELECT p.id,${reason} AS reason FROM posts p JOIN users u ON u.id=p.author_id WHERE u.is_active=true`;
+ const feedItems=`feed_items AS (
+  SELECT 'post-' || p.id::text AS feed_item_id,p.id,p.author_id AS activity_user_id,p.created_at AS activity_at,NULL::bigint AS reposted_by_id FROM posts p
+  UNION ALL
+  SELECT 'repost-' || r.id::text AS feed_item_id,r.post_id AS id,r.user_id AS activity_user_id,r.created_at AS activity_at,r.user_id AS reposted_by_id FROM post_reposts r
+ )`;
+ let sql=`WITH ${feedItems}
+  SELECT fi.id,fi.feed_item_id,fi.reposted_by_id,${reason} AS reason
+  FROM feed_items fi JOIN posts p ON p.id=fi.id JOIN users u ON u.id=fi.activity_user_id
+  JOIN users post_author ON post_author.id=p.author_id AND post_author.is_active=true WHERE u.is_active=true`;
  const values=[];
  let nearbyPriority=false;
  if(source==='interest'){
@@ -258,33 +289,41 @@ app.get('/api/feed',...auth(async(req,res)=>{
   if(!matches.length)sql+=' AND false';
   else{
    nearbyPriority=true;
-   sql=`SELECT p.id,'nearby'::text AS reason,CASE ${priorities.join(' ')} ELSE 4 END AS location_priority
-    FROM posts p JOIN users u ON u.id=p.author_id
-    JOIN profiles ap ON ap.user_id=p.author_id LEFT JOIN player_profiles app ON app.profile_id=ap.id
+   sql=`WITH ${feedItems}
+    SELECT fi.id,fi.feed_item_id,fi.reposted_by_id,'nearby'::text AS reason,CASE ${priorities.join(' ')} ELSE 4 END AS location_priority
+    FROM feed_items fi JOIN posts p ON p.id=fi.id JOIN users u ON u.id=fi.activity_user_id
+    JOIN users post_author ON post_author.id=p.author_id AND post_author.is_active=true
+    JOIN profiles ap ON ap.user_id=fi.activity_user_id LEFT JOIN player_profiles app ON app.profile_id=ap.id
     WHERE u.is_active=true AND (${matches.join(' OR ')})`;
   }
  }else if(source==='connections'){
   values.push(req.user.id);
-  sql=`WITH connection_counts AS (
+  sql=`WITH ${feedItems},connection_counts AS (
    SELECT user_id,COUNT(*) AS connection_count FROM (
     SELECT follower_id AS user_id,following_id AS connection_id FROM follows
     UNION SELECT following_id AS user_id,follower_id AS connection_id FROM follows
    ) edges GROUP BY user_id
   )
-   SELECT p.id,'connection'::text AS reason,COALESCE(cc.connection_count,0) AS connection_count,
+   SELECT fi.id,fi.feed_item_id,fi.reposted_by_id,'connection'::text AS reason,COALESCE(cc.connection_count,0) AS connection_count,
    CASE pr.role WHEN 'coach' THEN 0 WHEN 'player' THEN 1 ELSE 2 END AS role_priority
-   FROM posts p JOIN users u ON u.id=p.author_id LEFT JOIN profiles pr ON pr.user_id=p.author_id
-   LEFT JOIN connection_counts cc ON cc.user_id=p.author_id
-   WHERE u.is_active=true AND EXISTS(SELECT 1 FROM follows mine WHERE mine.follower_id=$1 AND mine.following_id=p.author_id)`;
+   FROM feed_items fi JOIN posts p ON p.id=fi.id JOIN users u ON u.id=fi.activity_user_id
+   JOIN users post_author ON post_author.id=p.author_id AND post_author.is_active=true
+   LEFT JOIN profiles pr ON pr.user_id=fi.activity_user_id
+   LEFT JOIN connection_counts cc ON cc.user_id=fi.activity_user_id
+   WHERE u.is_active=true AND EXISTS(SELECT 1 FROM follows mine WHERE mine.follower_id=$1 AND mine.following_id=fi.activity_user_id)`;
  }
  sql+=source==='connections'
-  ?' ORDER BY connection_count DESC,role_priority ASC,p.created_at DESC,p.id DESC'
-  :nearbyPriority?' ORDER BY location_priority ASC,p.created_at DESC,p.id DESC'
-  :' ORDER BY p.created_at DESC,p.id DESC';
+  ?' ORDER BY connection_count DESC,role_priority ASC,fi.activity_at DESC,p.id DESC,fi.feed_item_id DESC'
+  :nearbyPriority?' ORDER BY location_priority ASC,fi.activity_at DESC,p.id DESC,fi.feed_item_id DESC'
+  :' ORDER BY fi.activity_at DESC,p.id DESC,fi.feed_item_id DESC';
  values.push(limit+1,offset);
  sql+=` LIMIT $${values.length-1} OFFSET $${values.length}`;
  const r=await query(sql,values),hasNext=r.rows.length>limit,rows=r.rows.slice(0,limit);
- const results=await Promise.all(rows.map(async row=>({...await postData(row.id,req.user.id),reasons:row.reason?[row.reason]:[]})));
+ const results=await Promise.all(rows.map(async row=>({
+  ...await postData(row.id,req.user.id),feed_item_id:row.feed_item_id,
+  reposted_by:row.reposted_by_id?await userMini(row.reposted_by_id):null,
+  reasons:row.reason?[row.reason]:[],
+ })));
  const notice=source==='interest'&&!sports.length?'Select at least one sport in your profile to personalize this feed.':
   source==='nearby'&&!nearbyPriority?'Add your PIN code, location, district, or state to find nearby posts.':'';
  res.json({results,page,has_next:hasNext,has_more:hasNext,fallback:source==='all'&&(!sports.length||!(profile.pincode||profile.location?.trim())),notice});
@@ -294,11 +333,11 @@ app.get('/api/feed',...auth(async(req,res)=>{
 app.get('/api/dashboard',...auth(async(req,res)=>{
  const p=(await query('SELECT * FROM profiles WHERE user_id=$1',[req.user.id])).rows[0];const opp=await query('SELECT * FROM opportunities WHERE active=true AND last_date>=CURRENT_DATE ORDER BY event_date LIMIT 6');
  let news=await query(`SELECT * FROM news WHERE active=true AND (pincode=$1 OR (pincode='' AND (location ILIKE $2 OR location=''))) ORDER BY published_at DESC LIMIT 6`,[p.pincode,`%${req.query.location||p.location}%`]);
- const posts=await query('SELECT id FROM posts ORDER BY created_at DESC LIMIT 10');res.json({opportunities:opp.rows.map(o=>({...o,image:resolveMediaReference(o.image)})),news:news.rows,posts:await Promise.all(posts.rows.map(x=>postData(x.id,req.user.id)))});
+ const posts=await query('SELECT id FROM posts ORDER BY created_at DESC LIMIT 10');res.json({opportunities:opp.rows.map(o=>({...o,event_date:formatDate(o.event_date),event_end_date:formatDate(o.event_end_date),last_date:formatDate(o.last_date),image:resolveMediaReference(o.image)})),news:news.rows,posts:await Promise.all(posts.rows.map(x=>postData(x.id,req.user.id)))});
 }));
 app.get('/api/local-hub',...auth(async(req,res)=>{
  const p=(await query('SELECT * FROM profiles WHERE user_id=$1',[req.user.id])).rows[0];const posts=await query(`SELECT p.id FROM posts p JOIN users u ON u.id=p.author_id JOIN profiles pr ON pr.user_id=u.id WHERE pr.pincode=$1 OR (pr.pincode='' AND pr.location ILIKE $2) ORDER BY p.created_at DESC LIMIT 30`,[p.pincode,`%${p.location}%`]);
- const opp=await query('SELECT * FROM opportunities WHERE active=true AND location ILIKE $1 ORDER BY created_at DESC LIMIT 20',[`%${p.location}%`]);res.json({posts:await Promise.all(posts.rows.map(x=>postData(x.id,req.user.id))),opportunities:opp.rows.map(o=>({...o,image:resolveMediaReference(o.image)}))});
+ const opp=await query('SELECT * FROM opportunities WHERE active=true AND location ILIKE $1 ORDER BY created_at DESC LIMIT 20',[`%${p.location}%`]);res.json({posts:await Promise.all(posts.rows.map(x=>postData(x.id,req.user.id))),opportunities:opp.rows.map(o=>({...o,event_date:formatDate(o.event_date),event_end_date:formatDate(o.event_end_date),last_date:formatDate(o.last_date),image:resolveMediaReference(o.image)}))});
 }));
 
 // News, notifications, search
@@ -310,7 +349,7 @@ app.get('/api/search',...auth(async(req,res)=>{
  const us=await query(`SELECT u.id FROM users u WHERE u.username ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 LIMIT 20`,[like]);
  const op=await query('SELECT * FROM opportunities WHERE active=true AND (title ILIKE $1 OR description ILIKE $1 OR sport ILIKE $1 OR location ILIKE $1) LIMIT 20',[like]);
  const nw=await query('SELECT * FROM news WHERE active=true AND (title ILIKE $1 OR summary ILIKE $1 OR location ILIKE $1) LIMIT 20',[like]);
- res.json({users:await Promise.all(us.rows.map(x=>profileData(x.id,req.user.id))),opportunities:op.rows.map(o=>({...o,image:resolveMediaReference(o.image)})),news:nw.rows});
+ res.json({users:await Promise.all(us.rows.map(x=>profileData(x.id,req.user.id))),opportunities:op.rows.map(o=>({...o,event_date:formatDate(o.event_date),event_end_date:formatDate(o.event_end_date),last_date:formatDate(o.last_date),image:resolveMediaReference(o.image)})),news:nw.rows});
 }));
 
 // Direct messaging / conversations

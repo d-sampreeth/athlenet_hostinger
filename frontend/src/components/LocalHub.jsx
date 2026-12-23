@@ -4,12 +4,13 @@ import { Link } from 'react-router-dom';
 import { API } from '../api';
 import PostActions from './PostActions';
 import PersistentImage from './PersistentImage';
+import { getTournamentStatus, TOURNAMENT_STATUS_META } from '../tournamentStatus';
 
 function PostCard({ post, currentUserId, onDeleted }) {
   const author = post.author;
 
   return (
-    <article className="card overflow-hidden">
+    <article id={`post-${post.id}`} className="card overflow-hidden">
       <div className="flex items-center gap-3 p-5">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-bold text-orange-600">
           {(author?.name || author?.username || 'A').charAt(0).toUpperCase()}
@@ -31,18 +32,21 @@ function PostCard({ post, currentUserId, onDeleted }) {
 }
 
 function OpportunityCard({ opportunity }) {
+  const status = TOURNAMENT_STATUS_META[getTournamentStatus(opportunity.event_date, opportunity.event_end_date)];
+
   return (
     <article className="card p-5">
       {opportunity.image && <PersistentImage src={opportunity.image} alt={`${opportunity.title} opportunity`} className="mb-4 w-full rounded-xl object-cover" />}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="pill">{opportunity.sport}</span>
+        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.className}`}>{status.label}</span>
         {opportunity.coach_verified && <span className="text-xs font-bold text-emerald-700">Verified coach</span>}
       </div>
       <h3 className="mt-3 text-lg font-black text-slate-900">{opportunity.title}</h3>
       <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">{opportunity.description}</p>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
         <span className="flex items-center gap-1"><MapPin size={14} />{opportunity.location}</span>
-        <span className="flex items-center gap-1"><CalendarDays size={14} />{opportunity.event_date}</span>
+        <span className="flex items-center gap-1"><CalendarDays size={14} />{opportunity.event_date}{opportunity.event_end_date !== opportunity.event_date ? ` – ${opportunity.event_end_date}` : ''}</span>
       </div>
       <div className="mt-3 text-xs text-slate-500">
         Posted by <span className="font-bold text-slate-700">{opportunity.coach_name}</span>
