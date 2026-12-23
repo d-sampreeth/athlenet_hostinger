@@ -101,8 +101,24 @@ CREATE TABLE IF NOT EXISTS notifications (
  id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  message VARCHAR(255) NOT NULL, link VARCHAR(255) DEFAULT '', read BOOLEAN DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS kabaddi_matches (
+ id BIGSERIAL PRIMARY KEY, team_a VARCHAR(80) NOT NULL, team_b VARCHAR(80) NOT NULL,
+ venue VARCHAR(120) DEFAULT '', score_a INT NOT NULL DEFAULT 0, score_b INT NOT NULL DEFAULT 0,
+ period INT NOT NULL DEFAULT 1 CHECK(period IN (1,2)), clock_seconds INT NOT NULL DEFAULT 1200,
+ clock_started_at TIMESTAMPTZ, status VARCHAR(20) NOT NULL DEFAULT 'live' CHECK(status IN ('live','paused','halftime','finished')),
+ created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at TIMESTAMPTZ DEFAULT NOW(),
+ updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS kabaddi_match_events (
+ id BIGSERIAL PRIMARY KEY, match_id BIGINT NOT NULL REFERENCES kabaddi_matches(id) ON DELETE CASCADE,
+ team CHAR(1) NOT NULL CHECK(team IN ('a','b')), event_type VARCHAR(20) NOT NULL,
+ points INT NOT NULL CHECK(points > 0), created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ DEFAULT NOW()
+);
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_post_reposts_created ON post_reposts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_follows_following ON follows(following_id);
 CREATE INDEX IF NOT EXISTS idx_opportunities_created ON opportunities(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_kabaddi_matches_updated ON kabaddi_matches(updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_kabaddi_match_events_created ON kabaddi_match_events(match_id,created_at DESC);

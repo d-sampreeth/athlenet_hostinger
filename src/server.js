@@ -123,6 +123,70 @@ app.patch('/api/admin/verifications/:role/:id',...verificationAdmin(async(req,re
  if(!updated.rowCount)return res.status(404).json({detail:'Pending verification request not found.'});
  res.json({id:updated.rows[0].id,role,verification_status:decision});
 }));
+app.get('/api/kabaddi/matches',...auth(async(req,res)=>{
+ const matches=await query(`SELECT m.id,m.team_a,m.team_b,m.venue,m.score_a,m.score_b,m.period,m.clock_seconds,m.clock_started_at,m.status,m.created_by,m.created_at,m.updated_at,u.username AS creator,
+ CASE WHEN m.status='live' AND m.clock_started_at IS NOT NULL THEN GREATEST(0,m.clock_seconds-FLOOR(EXTRACT(EPOCH FROM (NOW()-m.clock_started_at)))::int) ELSE m.clock_seconds END AS seconds_remaining,
+ NOW() AS clock_as_of
+ FROM kabaddi_matches m JOIN users u ON u.id=m.created_by ORDER BY m.updated_at DESC,m.id DESC LIMIT 30`);
+ const ids=matches.rows.map(match=>match.id);
+ const events=ids.length?await query(`SELECT id,match_id,team,event_type,points,created_at FROM kabaddi_match_events WHERE match_id=ANY($1::bigint[]) ORDER BY created_at DESC,id DESC`,[ids]):{rows:[]};
+ const byMatch=new Map();
+ for(const event of events.rows){const group=byMatch.get(event.match_id)||[];if(group.length<8)group.push(event);byMatch.set(event.match_id,group);}
+ res.json(matches.rows.map(match=>({...match,events:byMatch.get(match.id)||[]})));
+}));
+app.post('/api/kabaddi/matches',...auth(async(req,res)=>{
+ const teamA=clean(req.body.team_a),teamB=clean(req.body.team_b),venue=clean(req.body.venue);
+ if(!teamA||!teamB||teamA.length>80||teamB.length>80)return res.status(400).json({detail:'Enter both team names (up to 80 characters each).'});
+ if(teamA.toLowerCase()===teamB.toLowerCase())return res.status(400).json({detail:'Choose two different teams.'});
+ if(venue.length>120)return res.status(400).json({detail:'Venue must be 120 characters or fewer.'});
+ const match=(await query(`INSERT INTO kabaddi_matches(team_a,team_b,venue,clock_started_at,created_by) VALUES($1,$2,$3,NOW(),$4) RETURNING *,NOW() AS clock_as_of`,[teamA,teamB,venue,req.user.id])).rows[0];
+ res.status(201).json({...match,seconds_remaining:1200,creator:req.user.username,events:[]});
+}));
+app.post('/api/kabaddi/matches/:id/events',...auth(async(req,res)=>{
+ const {id}=req.params,team=clean(req.body.team),eventType=clean(req.body.event_type);
+ const pointsByType={raid:1,super_raid:2,tackle:1,bonus:1,all_out:2};
+ if(!/^\d+$/.test(id)||!['a','b'].includes(team)||!Object.hasOwn(pointsByType,eventType))return res.status(400).json({detail:'Select a valid team and scoring play.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const match=(await client.query('SELECT id,created_by,status FROM kabaddi_matches WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!match||String(match.created_by)!==String(req.user.id)){await client.query('ROLLBACK');return res.status(404).json({detail:'Match not found or you do not manage it.'});}
+  if(match.status==='finished'){await client.query('ROLLBACK');return res.status(409).json({detail:'Scoring is closed for this match.'});}
+  const points=pointsByType[eventType];
+  const scoreColumn=team==='a'?'score_a':'score_b';
+  await client.query(`UPDATE kabaddi_matches SET ${scoreColumn}=${scoreColumn}+$1,updated_at=NOW() WHERE id=$2`,[points,id]);
+  const event=(await client.query('INSERT INTO kabaddi_match_events(match_id,team,event_type,points,created_by) VALUES($1,$2,$3,$4,$5) RETURNING id,match_id,team,event_type,points,created_at',[id,team,eventType,points,req.user.id])).rows[0];
+  await client.query('COMMIT');
+  res.status(201).json(event);
+ }catch(error){try{await client.query('ROLLBACK');}catch(rollbackError){console.error('Failed to roll back Kabaddi score update.',rollbackError);}throw error;}
+ finally{client.release();}
+}));
+app.post('/api/kabaddi/matches/:id/action',...auth(async(req,res)=>{
+ const {id}=req.params,action=clean(req.body.action);
+ if(!/^\d+$/.test(id)||!['pause','resume','halftime','finish'].includes(action))return res.status(400).json({detail:'Select a valid match action.'});
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const match=(await client.query('SELECT * FROM kabaddi_matches WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  if(!match||String(match.created_by)!==String(req.user.id)){await client.query('ROLLBACK');return res.status(404).json({detail:'Match not found or you do not manage it.'});}
+  let updated;
+  if(action==='pause'&&match.status==='live'){
+   updated=await client.query(`UPDATE kabaddi_matches SET clock_seconds=GREATEST(0,clock_seconds-FLOOR(EXTRACT(EPOCH FROM (NOW()-clock_started_at)))::int),clock_started_at=NULL,status='paused',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
+  }else if(action==='resume'&&['paused','halftime'].includes(match.status)){
+   updated=await client.query(`UPDATE kabaddi_matches SET clock_started_at=NOW(),status='live',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
+  }else if(action==='halftime'&&match.status==='live'&&match.period===1){
+   updated=await client.query(`UPDATE kabaddi_matches SET period=2,clock_seconds=1200,clock_started_at=NULL,status='halftime',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
+  }else if(action==='finish'&&match.status!=='finished'){
+   updated=await client.query(`UPDATE kabaddi_matches SET clock_seconds=CASE WHEN status='live' THEN GREATEST(0,clock_seconds-FLOOR(EXTRACT(EPOCH FROM (NOW()-clock_started_at)))::int) ELSE clock_seconds END,clock_started_at=NULL,status='finished',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
+  }else{
+   await client.query('ROLLBACK');
+   return res.status(409).json({detail:'That action is not available in the current match state.'});
+  }
+  await client.query('COMMIT');
+  res.json({...updated.rows[0],clock_as_of:new Date().toISOString()});
+ }catch(error){try{await client.query('ROLLBACK');}catch(rollbackError){console.error('Failed to roll back Kabaddi match action.',rollbackError);}throw error;}
+ finally{client.release();}
+}));
 app.patch('/api/me',requireAuth,upload.fields([{name:'photo',maxCount:1},{name:'cover_image',maxCount:1},{name:'certificate',maxCount:1},{name:'achievement_proof',maxCount:1}]),validateUploadedFiles,asyncHandler(async(req,res)=>{
  const d=req.body,uid=req.user.id,pid=await profileId(uid);
  if(d.experience!==undefined&&!validExperience(d.experience))return res.status(400).json({detail:'Experience must be a non-negative whole number.'});
