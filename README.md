@@ -15,10 +15,13 @@ Express + PostgreSQL replacement for the Django REST backend in the supplied Ath
 - `GET /api/connections/`, `/api/followers/`
 - `GET /api/news/`, `/api/notifications/`, `POST /api/notifications/`
 - `GET /api/search/`
+- `GET/POST /api/live-matches/`, `POST /api/live-matches/:id/events/`, `POST /api/live-matches/:id/action/`
 - `GET /api/admin/verifications/`, `PATCH /api/admin/verifications/:role/:id/`
 - `GET/POST /api/conversations/`, `GET/POST /api/conversations/:id/messages/`
 
 Trailing slashes are optional in Express.
+
+Live match scoring currently supports Kabaddi, Cricket, Football, Volleyball, Badminton, and Kho-Kho. Cricket tracks limited-overs innings, wickets, and legal deliveries; Volleyball and Badminton track sets/games; timed Kabaddi/Football halves and Kho-Kho turns have configurable durations. The previous `/api/kabaddi/matches/` routes remain as aliases for existing clients.
 
 The community feed accepts `source=all|interest|nearby|connections`, plus `page` and `limit`. `all` returns posts from all active users; `interest` matches profile interests and the user's player/coach sport; `nearby` prioritizes exact PIN code, locality, district, then state matches using available profile fields. `connections` shows posts from people the viewer follows, ordered by their distinct connected-user count, then coach, player, and community-member role, then post recency.
 

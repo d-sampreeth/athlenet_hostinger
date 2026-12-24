@@ -22,6 +22,8 @@ test('detects supported uploaded file formats from their contents', () => {
 test('accepts supported images and documents only in appropriate fields', () => {
   assert.equal(validateUploadFile({ buffer: signatures.png, size: signatures.png.length }, 'photo').extension, 'png');
   assert.equal(validateUploadFile({ buffer: signatures.png, size: signatures.png.length }, 'cover_image').extension, 'png');
+  assert.equal(validateUploadFile({ buffer: signatures.jpeg, size: signatures.jpeg.length }, 'team_photo_a').extension, 'jpg');
+  assert.equal(validateUploadFile({ buffer: signatures.webp, size: signatures.webp.length }, 'team_photo_b').extension, 'webp');
   assert.equal(validateUploadFile({ buffer: signatures.pdf, size: signatures.pdf.length }, 'certificate').extension, 'pdf');
   assert.throws(
     () => validateUploadFile({ buffer: signatures.pdf, size: signatures.pdf.length }, 'image'),
@@ -33,6 +35,10 @@ test('accepts supported images and documents only in appropriate fields', () => 
   );
   assert.throws(
     () => validateUploadFile({ buffer: signatures.pdf, size: signatures.pdf.length }, 'photo'),
+    /valid JPEG, PNG, GIF, or WebP image/,
+  );
+  assert.throws(
+    () => validateUploadFile({ buffer: signatures.pdf, size: signatures.pdf.length }, 'team_photo_a'),
     /valid JPEG, PNG, GIF, or WebP image/,
   );
   assert.throws(

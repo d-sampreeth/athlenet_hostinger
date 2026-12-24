@@ -8,6 +8,7 @@ import { initDb, pool, query } from './db.js';
 import { requireAuth, issueTokens } from './middleware/auth.js';
 import { asyncHandler, clean, validPassword, validMobile, validExperience, normalizePhone, userMini, profileData, postData, notify, formatDate } from './utils.js';
 import { listUserImages, removeStoredAssets, resolveMediaReference, resolveStoredReference, UploadError, uploadAssets, validateUploadFile } from './storage.js';
+import { getCricketInningsTransition, getKhoKhoTurnTransition, getPeriodSettings, getScoringPlay, LIVE_SPORTS } from './live-sports.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
@@ -123,8 +124,8 @@ app.patch('/api/admin/verifications/:role/:id',...verificationAdmin(async(req,re
  if(!updated.rowCount)return res.status(404).json({detail:'Pending verification request not found.'});
  res.json({id:updated.rows[0].id,role,verification_status:decision});
 }));
-app.get('/api/kabaddi/matches',...auth(async(req,res)=>{
- const matches=await query(`SELECT m.id,m.team_a,m.team_b,m.venue,m.score_a,m.score_b,m.period,m.clock_seconds,m.clock_started_at,m.status,m.created_by,m.created_at,m.updated_at,u.username AS creator,
+app.get(['/api/live-matches','/api/kabaddi/matches'],...auth(async(req,res)=>{
+ const matches=await query(`SELECT m.id,m.team_a,m.team_b,m.team_photo_a,m.team_photo_b,m.venue,m.sport,m.score_a,m.score_b,m.period,m.period_minutes,m.clock_seconds,m.clock_started_at,m.status,m.overs_limit,m.wickets_a,m.wickets_b,m.balls_a,m.balls_b,m.sets_a,m.sets_b,m.active_team,m.created_by,m.created_at,m.updated_at,u.username AS creator,
  CASE WHEN m.status='live' AND m.clock_started_at IS NOT NULL THEN GREATEST(0,m.clock_seconds-FLOOR(EXTRACT(EPOCH FROM (NOW()-m.clock_started_at)))::int) ELSE m.clock_seconds END AS seconds_remaining,
  NOW() AS clock_as_of
  FROM kabaddi_matches m JOIN users u ON u.id=m.created_by ORDER BY m.updated_at DESC,m.id DESC LIMIT 30`);
@@ -134,48 +135,71 @@ app.get('/api/kabaddi/matches',...auth(async(req,res)=>{
  for(const event of events.rows){const group=byMatch.get(event.match_id)||[];if(group.length<8)group.push(event);byMatch.set(event.match_id,group);}
  res.json(matches.rows.map(match=>({...match,events:byMatch.get(match.id)||[]})));
 }));
-app.post('/api/kabaddi/matches',...auth(async(req,res)=>{
- const teamA=clean(req.body.team_a),teamB=clean(req.body.team_b),venue=clean(req.body.venue);
+app.post(['/api/live-matches','/api/kabaddi/matches'],requireAuth,upload.fields([{name:'team_photo_a',maxCount:1},{name:'team_photo_b',maxCount:1}]),validateUploadedFiles,asyncHandler(async(req,res)=>{
+ const teamA=clean(req.body.team_a),teamB=clean(req.body.team_b),venue=clean(req.body.venue),sport=clean(req.body.sport)||'Kabaddi';
  if(!teamA||!teamB||teamA.length>80||teamB.length>80)return res.status(400).json({detail:'Enter both team names (up to 80 characters each).'});
  if(teamA.toLowerCase()===teamB.toLowerCase())return res.status(400).json({detail:'Choose two different teams.'});
  if(venue.length>120)return res.status(400).json({detail:'Venue must be 120 characters or fewer.'});
- const match=(await query(`INSERT INTO kabaddi_matches(team_a,team_b,venue,clock_started_at,created_by) VALUES($1,$2,$3,NOW(),$4) RETURNING *,NOW() AS clock_as_of`,[teamA,teamB,venue,req.user.id])).rows[0];
- res.status(201).json({...match,seconds_remaining:1200,creator:req.user.username,events:[]});
+ if(!LIVE_SPORTS.includes(sport))return res.status(400).json({detail:'Select a sport with live scoring enabled.'});
+ const periodSettings=getPeriodSettings(sport,req.body.period_minutes);
+ if(!periodSettings)return res.status(400).json({detail:'Match periods must be a whole number between 1 and 240 minutes.'});
+ const oversLimit=sport==='Cricket'?Number(req.body.overs_limit||20):20;
+ if(sport==='Cricket'&&(!Number.isInteger(oversLimit)||oversLimit<1||oversLimit>50))return res.status(400).json({detail:'Cricket overs must be a whole number between 1 and 50.'});
+ const {references,uploaded}=await uploadAssets({
+  team_photo_a:req.files?.team_photo_a?.[0],
+  team_photo_b:req.files?.team_photo_b?.[0],
+ },req.user.id);
+ let match;
+ const {periodMinutes,clockSeconds}=periodSettings;
+ try {
+  match=(await query(`INSERT INTO kabaddi_matches(team_a,team_b,team_photo_a,team_photo_b,venue,sport,overs_limit,period_minutes,clock_seconds,clock_started_at,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $9>0 THEN NOW() ELSE NULL END,$10) RETURNING *,NOW() AS clock_as_of`,[teamA,teamB,references.team_photo_a||'',references.team_photo_b||'',venue,sport,oversLimit,periodMinutes,clockSeconds,req.user.id])).rows[0];
+ } catch(error) {
+  try { await removeStoredAssets(uploaded); } catch(cleanupError) { console.error('Failed to clean up team captain photo uploads.',cleanupError); }
+  throw error;
+ }
+ res.status(201).json({...match,seconds_remaining:clockSeconds,creator:req.user.username,events:[]});
 }));
-app.post('/api/kabaddi/matches/:id/events',...auth(async(req,res)=>{
+app.post(['/api/live-matches/:id/events','/api/kabaddi/matches/:id/events'],...auth(async(req,res)=>{
  const {id}=req.params,team=clean(req.body.team),eventType=clean(req.body.event_type);
- const pointsByType={raid:1,super_raid:2,tackle:1,bonus:1,all_out:2};
- if(!/^\d+$/.test(id)||!['a','b'].includes(team)||!Object.hasOwn(pointsByType,eventType))return res.status(400).json({detail:'Select a valid team and scoring play.'});
+ if(!/^\d+$/.test(id)||!['a','b'].includes(team))return res.status(400).json({detail:'Select a valid team and scoring play.'});
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
-  const match=(await client.query('SELECT id,created_by,status FROM kabaddi_matches WHERE id=$1 FOR UPDATE',[id])).rows[0];
+  const match=(await client.query('SELECT * FROM kabaddi_matches WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!match||String(match.created_by)!==String(req.user.id)){await client.query('ROLLBACK');return res.status(404).json({detail:'Match not found or you do not manage it.'});}
   if(match.status==='finished'){await client.query('ROLLBACK');return res.status(409).json({detail:'Scoring is closed for this match.'});}
-  const points=pointsByType[eventType];
-  const scoreColumn=team==='a'?'score_a':'score_b';
-  await client.query(`UPDATE kabaddi_matches SET ${scoreColumn}=${scoreColumn}+$1,updated_at=NOW() WHERE id=$2`,[points,id]);
-  const event=(await client.query('INSERT INTO kabaddi_match_events(match_id,team,event_type,points,created_by) VALUES($1,$2,$3,$4,$5) RETURNING id,match_id,team,event_type,points,created_at',[id,team,eventType,points,req.user.id])).rows[0];
+  const next=getScoringPlay(match,team,eventType);
+  if(!next){await client.query('ROLLBACK');return res.status(400).json({detail:'That scoring play is not valid for this sport or innings.'});}
+  await client.query(`UPDATE kabaddi_matches SET score_a=$1,score_b=$2,wickets_a=$3,wickets_b=$4,balls_a=$5,balls_b=$6,sets_a=$7,sets_b=$8,period=$9,status=$10,active_team=$11,updated_at=NOW() WHERE id=$12`,[
+   next.score_a,next.score_b,next.wickets_a,next.wickets_b,next.balls_a,next.balls_b,next.sets_a,next.sets_b,next.period,next.status,next.active_team,id,
+  ]);
+  const event=(await client.query('INSERT INTO kabaddi_match_events(match_id,team,event_type,points,created_by) VALUES($1,$2,$3,$4,$5) RETURNING id,match_id,team,event_type,points,created_at',[id,team,eventType,next.points,req.user.id])).rows[0];
   await client.query('COMMIT');
   res.status(201).json(event);
- }catch(error){try{await client.query('ROLLBACK');}catch(rollbackError){console.error('Failed to roll back Kabaddi score update.',rollbackError);}throw error;}
+ }catch(error){try{await client.query('ROLLBACK');}catch(rollbackError){console.error('Failed to roll back live score update.',rollbackError);}throw error;}
  finally{client.release();}
 }));
-app.post('/api/kabaddi/matches/:id/action',...auth(async(req,res)=>{
+app.post(['/api/live-matches/:id/action','/api/kabaddi/matches/:id/action'],...auth(async(req,res)=>{
  const {id}=req.params,action=clean(req.body.action);
- if(!/^\d+$/.test(id)||!['pause','resume','halftime','finish'].includes(action))return res.status(400).json({detail:'Select a valid match action.'});
+ if(!/^\d+$/.test(id)||!['pause','resume','halftime','end_innings','next_turn','finish'].includes(action))return res.status(400).json({detail:'Select a valid match action.'});
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
   const match=(await client.query('SELECT * FROM kabaddi_matches WHERE id=$1 FOR UPDATE',[id])).rows[0];
   if(!match||String(match.created_by)!==String(req.user.id)){await client.query('ROLLBACK');return res.status(404).json({detail:'Match not found or you do not manage it.'});}
   let updated;
-  if(action==='pause'&&match.status==='live'){
+  if(action==='pause'&&match.status==='live'&&match.clock_seconds>0&&match.clock_started_at){
    updated=await client.query(`UPDATE kabaddi_matches SET clock_seconds=GREATEST(0,clock_seconds-FLOOR(EXTRACT(EPOCH FROM (NOW()-clock_started_at)))::int),clock_started_at=NULL,status='paused',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
-  }else if(action==='resume'&&['paused','halftime'].includes(match.status)){
+  }else if(action==='resume'&&['paused','halftime'].includes(match.status)&&match.clock_seconds>0){
    updated=await client.query(`UPDATE kabaddi_matches SET clock_started_at=NOW(),status='live',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
-  }else if(action==='halftime'&&match.status==='live'&&match.period===1){
-   updated=await client.query(`UPDATE kabaddi_matches SET period=2,clock_seconds=1200,clock_started_at=NULL,status='halftime',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
+  }else if(action==='halftime'&&match.status==='live'&&match.period===1&&['Kabaddi','Football'].includes(match.sport)){
+   updated=await client.query(`UPDATE kabaddi_matches SET period=2,clock_seconds=period_minutes*60,clock_started_at=NULL,status='halftime',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
+  }else if(action==='end_innings'&&getCricketInningsTransition(match,action)){
+   const transition=getCricketInningsTransition(match,action);
+   updated=await client.query(`UPDATE kabaddi_matches SET period=$1,active_team=$2,status=$3,updated_at=NOW() WHERE id=$4 RETURNING *`,[transition.period,transition.active_team,transition.status,id]);
+  }else if(action==='next_turn'&&getKhoKhoTurnTransition(match)){
+   const transition=getKhoKhoTurnTransition(match);
+   updated=await client.query(`UPDATE kabaddi_matches SET period=$1,active_team=$2,status=$3,clock_seconds=CASE WHEN $3='finished' THEN GREATEST(0,clock_seconds-FLOOR(EXTRACT(EPOCH FROM (NOW()-COALESCE(clock_started_at,NOW()))))::int) ELSE period_minutes*60 END,clock_started_at=CASE WHEN $3='finished' THEN NULL ELSE NOW() END,updated_at=NOW() WHERE id=$4 RETURNING *`,[transition.period,transition.active_team,transition.status,id]);
   }else if(action==='finish'&&match.status!=='finished'){
    updated=await client.query(`UPDATE kabaddi_matches SET clock_seconds=CASE WHEN status='live' THEN GREATEST(0,clock_seconds-FLOOR(EXTRACT(EPOCH FROM (NOW()-clock_started_at)))::int) ELSE clock_seconds END,clock_started_at=NULL,status='finished',updated_at=NOW() WHERE id=$1 RETURNING *`,[id]);
   }else{

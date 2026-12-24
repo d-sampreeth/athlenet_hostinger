@@ -20,7 +20,7 @@ import PostActions from './components/PostActions';
 import LocalHub from './components/LocalHub';
 import PersistentImage from './components/PersistentImage';
 import MyImageGallery from './components/MyImageGallery';
-import KabaddiScoreboard from './components/KabaddiScoreboard';
+import LiveScores from './components/LiveScores';
 
 const AuthContext = createContext(null);
 const useAuth = () => useContext(AuthContext);
@@ -282,8 +282,8 @@ function Layout() {
       )}
     </div>;
   };
-  const items = [['/','Home',Home],['/opportunities','Explore',Target],['/kabaddi-live','Live',Activity],['/create','Create',Plus],['/news','Local',Users],['/profile','Profile',CircleUserRound]];
-  const topNavItems = [['/','Home',Home],['/news','Local Hub',Users],['/opportunities','Opportunities',Target],['/kabaddi-live','Live scores',Activity],['/create','Create',Plus],['/chat','Messaging',MessageCircle],['/notifications','Notifications',Bell]];
+  const items = [['/','Home',Home],['/opportunities','Explore',Target],['/live-scores','Live',Activity],['/create','Create',Plus],['/news','Local',Users],['/profile','Profile',CircleUserRound]];
+  const topNavItems = [['/','Home',Home],['/news','Local Hub',Users],['/opportunities','Opportunities',Target],['/live-scores','Live scores',Activity],['/create','Create',Plus],['/chat','Messaging',MessageCircle],['/notifications','Notifications',Bell]];
   const displayName = user?.user?.name || user?.user?.username || 'athlete';
   const profileDetails = user?.player_details || user?.coach_details;
   const verificationStatus = profileDetails?.verified ? 'verified' : profileDetails?.verification_status || 'not_submitted';
@@ -363,7 +363,7 @@ function Layout() {
         <Link to="/profile" onClick={()=>setMobile(false)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"><Settings size={15}/>Account & profile settings</Link>
       </aside>
       {mobile && <button className="fixed inset-0 top-[76px] z-30 bg-slate-950/20 lg:hidden" onClick={()=>setMobile(false)} aria-label="Close menu"/>}
-      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8"><Routes><Route path="/" element={<HomePage/>}/><Route path="/opportunities" element={<Opportunities/>}/><Route path="/kabaddi-live" element={<KabaddiScoreboard user={user}/>}/><Route path="/connections" element={<Connections/>}/><Route path="/followers" element={<Followers/>}/><Route path="/create" element={<Create/>}/><Route path="/news" element={<News/>}/><Route path="/profile" element={<Profile/>}/><Route path="/profile/:username" element={<PublicProfile/>}/><Route path="/admin/verifications" element={user?.is_verification_admin?<VerificationAdmin/>:<Navigate to="/" replace/>}/><Route path="/notifications" element={<Notifications/>}/><Route path="/chat" element={<Chat/>}/><Route path="/search" element={<SearchPage/>}/><Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/></Routes></main>
+      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8"><Routes><Route path="/" element={<HomePage/>}/><Route path="/opportunities" element={<Opportunities/>}/><Route path="/live-scores" element={<LiveScores user={user}/>}/><Route path="/kabaddi-live" element={<Navigate to="/live-scores" replace/>}/><Route path="/connections" element={<Connections/>}/><Route path="/followers" element={<Followers/>}/><Route path="/create" element={<Create/>}/><Route path="/news" element={<News/>}/><Route path="/profile" element={<Profile/>}/><Route path="/profile/:username" element={<PublicProfile/>}/><Route path="/admin/verifications" element={user?.is_verification_admin?<VerificationAdmin/>:<Navigate to="/" replace/>}/><Route path="/notifications" element={<Notifications/>}/><Route path="/chat" element={<Chat/>}/><Route path="/search" element={<SearchPage/>}/><Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/></Routes></main>
     </div>
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-6">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex flex-col items-center py-2 text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/>{label}</Link>)}</div></nav>
   </div>;

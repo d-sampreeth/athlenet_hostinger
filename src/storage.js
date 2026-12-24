@@ -64,7 +64,7 @@ export function validateUploadFile(file, fieldName) {
     throw new UploadError('Profile photos must not exceed 1 MB.');
   }
   const detected = detectFileType(file.buffer);
-  const imageField = ['photo', 'cover_image', 'image'].includes(fieldName);
+  const imageField = ['photo', 'cover_image', 'image', 'team_photo_a', 'team_photo_b'].includes(fieldName);
   if (!detected || (imageField && !IMAGE_TYPES.has(detected.mimeType))) {
     throw new UploadError('Upload a valid JPEG, PNG, GIF, or WebP image; PDF files are only accepted for documents.');
   }
@@ -72,7 +72,7 @@ export function validateUploadFile(file, fieldName) {
     && !DOCUMENT_IMAGE_TYPES.has(detected.mimeType) && detected.mimeType !== PDF_TYPE.mimeType) {
     throw new UploadError('Upload a JPEG, PNG, or WebP image, or a PDF document.');
   }
-  if (!['photo', 'cover_image', 'image', 'certificate', 'achievement_proof'].includes(fieldName)) {
+  if (!['photo', 'cover_image', 'image', 'team_photo_a', 'team_photo_b', 'certificate', 'achievement_proof'].includes(fieldName)) {
     throw new UploadError('This upload field is not supported.');
   }
   return detected;
