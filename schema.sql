@@ -136,6 +136,69 @@ CREATE TABLE IF NOT EXISTS kabaddi_match_events (
  points INT NOT NULL CHECK(points > 0), created_by BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  created_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS tournaments (
+ id BIGSERIAL PRIMARY KEY, organizer_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ name VARCHAR(180) NOT NULL, sport VARCHAR(80) NOT NULL,
+ level VARCHAR(20) NOT NULL CHECK(level IN ('District','Mandal','State')),
+ start_date DATE NOT NULL, end_date DATE NOT NULL, venue VARCHAR(180) NOT NULL DEFAULT '',
+ village VARCHAR(100) NOT NULL DEFAULT '', mandal VARCHAR(100) NOT NULL DEFAULT '',
+ district VARCHAR(100) NOT NULL DEFAULT '', state VARCHAR(100) NOT NULL DEFAULT '',
+ description TEXT NOT NULL DEFAULT '', status VARCHAR(20) NOT NULL DEFAULT 'pending'
+  CHECK(status IN ('pending','approved','rejected','suspended')),
+ rejection_reason TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ CHECK(end_date >= start_date)
+);
+CREATE TABLE IF NOT EXISTS tournament_teams (
+ id BIGSERIAL PRIMARY KEY, tournament_id BIGINT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+ name VARCHAR(120) NOT NULL, captain_name VARCHAR(120) NOT NULL DEFAULT '',
+ logo TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '',
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(tournament_id,name)
+);
+CREATE TABLE IF NOT EXISTS tournament_verification_history (
+ id BIGSERIAL PRIMARY KEY, tournament_id BIGINT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+ admin_id BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ decision VARCHAR(20) NOT NULL CHECK(decision IN ('approved','rejected','suspended')),
+ reason TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS tournament_follows (
+ user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ tournament_id BIGINT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(user_id,tournament_id)
+);
+CREATE TABLE IF NOT EXISTS tournament_team_follows (
+ user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ team_id BIGINT NOT NULL REFERENCES tournament_teams(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(user_id,team_id)
+);
+CREATE TABLE IF NOT EXISTS tournament_alert_preferences (
+ user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+ enabled BOOLEAN NOT NULL DEFAULT FALSE, sport VARCHAR(80) NOT NULL DEFAULT '',
+ state VARCHAR(100) NOT NULL DEFAULT '', district VARCHAR(100) NOT NULL DEFAULT '',
+ mandal VARCHAR(100) NOT NULL DEFAULT '', village VARCHAR(100) NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS tournament_match_staff (
+ match_id BIGINT NOT NULL REFERENCES kabaddi_matches(id) ON DELETE CASCADE,
+ user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ role VARCHAR(20) NOT NULL CHECK(role IN ('scorer','referee')),
+ assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(match_id,user_id)
+);
+CREATE TABLE IF NOT EXISTS match_score_corrections (
+ id BIGSERIAL PRIMARY KEY, match_id BIGINT NOT NULL REFERENCES kabaddi_matches(id) ON DELETE CASCADE,
+ old_score_a INT NOT NULL, old_score_b INT NOT NULL, new_score_a INT NOT NULL, new_score_b INT NOT NULL,
+ reason TEXT NOT NULL, corrected_by BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE kabaddi_matches ADD COLUMN IF NOT EXISTS tournament_id BIGINT REFERENCES tournaments(id) ON DELETE SET NULL;
+ALTER TABLE kabaddi_matches ADD COLUMN IF NOT EXISTS team_a_id BIGINT REFERENCES tournament_teams(id) ON DELETE SET NULL;
+ALTER TABLE kabaddi_matches ADD COLUMN IF NOT EXISTS team_b_id BIGINT REFERENCES tournament_teams(id) ON DELETE SET NULL;
+ALTER TABLE kabaddi_matches ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
+ALTER TABLE kabaddi_matches ADD COLUMN IF NOT EXISTS captain_a VARCHAR(120) NOT NULL DEFAULT '';
+ALTER TABLE kabaddi_matches ADD COLUMN IF NOT EXISTS captain_b VARCHAR(120) NOT NULL DEFAULT '';
+ALTER TABLE kabaddi_matches DROP CONSTRAINT IF EXISTS kabaddi_matches_status_check;
+ALTER TABLE kabaddi_matches ADD CONSTRAINT kabaddi_matches_status_check CHECK(status IN ('scheduled','live','paused','halftime','finished'));
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key VARCHAR(180);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_dedupe_key ON notifications(dedupe_key) WHERE dedupe_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_post_reposts_created ON post_reposts(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_follows_following ON follows(following_id);
@@ -143,3 +206,10 @@ CREATE INDEX IF NOT EXISTS idx_opportunities_created ON opportunities(created_at
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id,created_at);
 CREATE INDEX IF NOT EXISTS idx_kabaddi_matches_updated ON kabaddi_matches(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_kabaddi_match_events_created ON kabaddi_match_events(match_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tournaments_public ON tournaments(status,start_date DESC);
+CREATE INDEX IF NOT EXISTS idx_tournaments_location ON tournaments(state,district,mandal,village);
+CREATE INDEX IF NOT EXISTS idx_tournaments_organizer ON tournaments(organizer_id,updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tournament_teams_tournament ON tournament_teams(tournament_id,name);
+CREATE INDEX IF NOT EXISTS idx_tournament_team_follows_team ON tournament_team_follows(team_id,user_id);
+CREATE INDEX IF NOT EXISTS idx_tournament_matches_schedule ON kabaddi_matches(tournament_id,scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_tournament_match_staff_user ON tournament_match_staff(user_id,match_id);

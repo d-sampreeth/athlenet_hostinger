@@ -21,6 +21,7 @@ import LocalHub from './components/LocalHub';
 import PersistentImage from './components/PersistentImage';
 import MyImageGallery from './components/MyImageGallery';
 import LiveScores from './components/LiveScores';
+import TournamentHub from './components/TournamentHub';
 
 const AuthContext = createContext(null);
 const useAuth = () => useContext(AuthContext);
@@ -102,6 +103,7 @@ function PublicHome() {
   }, [loading, user]);
   if (loading) return <Loader/>;
   if (user) return <Layout/>;
+  if (location.pathname.startsWith('/tournaments')) return <TournamentHub mode="public" user={null}/>;
   if (location.pathname !== '/') return <Navigate to="/login" replace/>;
   return <div className="landing-shell" ref={landingRef}>
     <header className="landing-nav">
@@ -111,6 +113,7 @@ function PublicHome() {
           <img className="landing-brand-wordmark" src="/athlenet-nav-wordmark.png" alt="Athlenet" />
         </Link>
         <div className="landing-nav-actions">
+          <Link to="/tournaments" className="landing-login">Tournaments</Link>
           <Link to="/login" className="landing-login">Log in</Link>
           <Link to="/register" className="landing-join">Join Athlenet <ArrowUpRight size={16}/></Link>
         </div>
@@ -282,7 +285,7 @@ function Layout() {
       )}
     </div>;
   };
-  const items = [['/','Home',Home],['/opportunities','Explore',Target],['/live-scores','Live',Activity],['/create','Create',Plus],['/news','Local',Users],['/profile','Profile',CircleUserRound]];
+  const items = [['/','Home',Home],['/tournaments','Events',Trophy],['/opportunities','Explore',Target],['/live-scores','Live',Activity],['/create','Create',Plus],['/news','Local',Users],['/profile','Profile',CircleUserRound]];
   const topNavItems = [['/','Home',Home],['/news','Local Hub',Users],['/opportunities','Opportunities',Target],['/live-scores','Live scores',Activity],['/create','Create',Plus],['/chat','Messaging',MessageCircle],['/notifications','Notifications',Bell]];
   const displayName = user?.user?.name || user?.user?.username || 'athlete';
   const profileDetails = user?.player_details || user?.coach_details;
@@ -356,16 +359,20 @@ function Layout() {
           <h2 className="text-xs font-black uppercase tracking-wide text-slate-500">Quick actions</h2>
           <div className="mt-2 space-y-1">
             <Link to="/create" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><Plus size={15} className="text-orange-500"/>Share an update</Link>
+            <Link to="/tournaments" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><Trophy size={15} className="text-orange-500"/>Discover tournaments</Link>
+            <Link to="/organizer" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><CalendarDays size={15} className="text-orange-500"/>Organizer dashboard</Link>
+            <Link to="/scoring" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><Activity size={15} className="text-orange-500"/>Scorer / referee dashboard</Link>
             {user?.role!=='user'&&<Link to="/profile" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><Edit3 size={15} className="text-orange-500"/>Edit sports profile</Link>}
             {user?.is_verification_admin&&<Link to="/admin/verifications" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><ShieldCheck size={15} className="text-orange-500"/>Admin dashboard</Link>}
+            {user?.is_verification_admin&&<Link to="/admin/tournaments" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><ShieldCheck size={15} className="text-orange-500"/>Tournament reviews</Link>}
           </div>
         </section>
         <Link to="/profile" onClick={()=>setMobile(false)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"><Settings size={15}/>Account & profile settings</Link>
       </aside>
       {mobile && <button className="fixed inset-0 top-[76px] z-30 bg-slate-950/20 lg:hidden" onClick={()=>setMobile(false)} aria-label="Close menu"/>}
-      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8"><Routes><Route path="/" element={<HomePage/>}/><Route path="/opportunities" element={<Opportunities/>}/><Route path="/live-scores" element={<LiveScores user={user}/>}/><Route path="/kabaddi-live" element={<Navigate to="/live-scores" replace/>}/><Route path="/connections" element={<Connections/>}/><Route path="/followers" element={<Followers/>}/><Route path="/create" element={<Create/>}/><Route path="/news" element={<News/>}/><Route path="/profile" element={<Profile/>}/><Route path="/profile/:username" element={<PublicProfile/>}/><Route path="/admin/verifications" element={user?.is_verification_admin?<VerificationAdmin/>:<Navigate to="/" replace/>}/><Route path="/notifications" element={<Notifications/>}/><Route path="/chat" element={<Chat/>}/><Route path="/search" element={<SearchPage/>}/><Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/></Routes></main>
+      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8"><Routes><Route path="/" element={<HomePage/>}/><Route path="/tournaments" element={<TournamentHub mode="public" user={user}/>}/><Route path="/tournaments/:id" element={<TournamentHub mode="public" user={user}/>}/><Route path="/organizer" element={<TournamentHub mode="organizer" user={user}/>}/><Route path="/scoring" element={<LiveScores user={user} assignedOnly/>}/><Route path="/admin/tournaments" element={user?.is_verification_admin?<TournamentHub mode="admin" user={user}/>:<Navigate to="/" replace/>}/><Route path="/opportunities" element={<Opportunities/>}/><Route path="/live-scores" element={<LiveScores user={user}/>}/><Route path="/kabaddi-live" element={<Navigate to="/live-scores" replace/>}/><Route path="/connections" element={<Connections/>}/><Route path="/followers" element={<Followers/>}/><Route path="/create" element={<Create/>}/><Route path="/news" element={<News/>}/><Route path="/profile" element={<Profile/>}/><Route path="/profile/:username" element={<PublicProfile/>}/><Route path="/admin/verifications" element={user?.is_verification_admin?<VerificationAdmin/>:<Navigate to="/" replace/>}/><Route path="/notifications" element={<Notifications/>}/><Route path="/chat" element={<Chat/>}/><Route path="/search" element={<SearchPage/>}/><Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/></Routes></main>
     </div>
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-6">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex flex-col items-center py-2 text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/>{label}</Link>)}</div></nav>
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-7">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex flex-col items-center py-2 text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/>{label}</Link>)}</div></nav>
   </div>;
 }
 

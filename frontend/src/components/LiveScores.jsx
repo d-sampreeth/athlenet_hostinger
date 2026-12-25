@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Clock3, MapPin, Pause, Play, Plus, RefreshCw, Search, Shield, Timer, Trophy, Upload } from 'lucide-react';
+import { Activity, Clock3, MapPin, Pause, Play, Plus, RefreshCw, Search, Share2, Shield, Timer, Trophy, Upload } from 'lucide-react';
 import { API, API_ORIGIN } from '../api';
 
 const LIVE_SPORTS = ['Kabaddi', 'Cricket', 'Football', 'Volleyball', 'Badminton', 'Kho-Kho'];
 const timedPeriodDefaults = { Kabaddi: '20', Football: '45', 'Kho-Kho': '9' };
-const statusLabels = { live: 'Live', paused: 'Paused', halftime: 'Half time', finished: 'Completed' };
+const statusLabels = { scheduled: 'Starting soon', live: 'Live', paused: 'Paused', halftime: 'Half time', finished: 'Completed' };
 const statusFilters = [
   { value: 'all', label: 'All matches' },
   { value: 'live', label: 'Live' },
@@ -121,7 +121,7 @@ function PhotoPicker({ id, label, file, onChange }) {
   </div>;
 }
 
-export default function LiveScores({ user }) {
+export default function LiveScores({ user, assignedOnly = false }) {
   const [matches, setMatches] = useState([]);
   const [activeId, setActiveId] = useState('');
   const [loading, setLoading] = useState(true);
@@ -131,6 +131,10 @@ export default function LiveScores({ user }) {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sportFilter, setSportFilter] = useState('all');
+  const [sortOrder, setSortOrder] = useState('latest');
+  const [staffCanManage, setStaffCanManage] = useState(false);
+  const [assignedMatchIds, setAssignedMatchIds] = useState([]);
+  const [correction, setCorrection] = useState({ score_a: '', score_b: '', reason: '' });
   const [teams, setTeams] = useState({ sport: 'Kabaddi', team_a: '', team_b: '', venue: '', overs_limit: '20', period_minutes: '20', team_photo_a: null, team_photo_b: null });
   const detailsRef = useRef(null);
 
@@ -159,18 +163,55 @@ export default function LiveScores({ user }) {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!assignedOnly || !user?.user?.id) return;
+    API.get('/me/assigned-matches/').then(response => setAssignedMatchIds(response.data.map(match => String(match.id))))
+      .catch(requestError => setError(requestError.response?.data?.detail || 'Could not load assigned matches.'));
+  }, [assignedOnly, user?.user?.id]);
+
   const visibleMatches = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return matches.filter(match => {
+    const filtered = matches.filter(match => {
+      if (assignedOnly && !assignedMatchIds.includes(String(match.id))) return false;
       const matchesStatus = statusFilter === 'all'
-        || (statusFilter === 'live' ? match.status !== 'finished' : match.status === 'finished');
+        || (statusFilter === 'live' ? !['finished', 'scheduled'].includes(match.status) : match.status === 'finished');
       const matchesSport = sportFilter === 'all' || (match.sport || 'Kabaddi') === sportFilter;
       const matchesSearch = !term || [match.team_a, match.team_b, match.venue, match.sport].some(value => value?.toLowerCase().includes(term));
       return matchesStatus && matchesSport && matchesSearch;
     });
-  }, [matches, query, sportFilter, statusFilter]);
+    return filtered.sort((a, b) => {
+      if (sortOrder === 'starting_soon') {
+        const timeA = a.scheduled_at ? new Date(a.scheduled_at).getTime() : Number.MAX_SAFE_INTEGER;
+        const timeB = b.scheduled_at ? new Date(b.scheduled_at).getTime() : Number.MAX_SAFE_INTEGER;
+        return timeA - timeB;
+      }
+      if (sortOrder === 'recently_updated') return new Date(b.updated_at) - new Date(a.updated_at);
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
+  }, [assignedMatchIds, assignedOnly, matches, query, sortOrder, sportFilter, statusFilter]);
   const activeMatch = visibleMatches.find(match => String(match.id) === activeId);
-  const isManager = activeMatch && String(activeMatch.created_by) === String(user?.user?.id);
+  const isManager = activeMatch && (String(activeMatch.created_by) === String(user?.user?.id) || Boolean(user?.is_verification_admin) || staffCanManage);
+
+  useEffect(() => {
+    if (!activeMatch || !user?.user?.id) {
+      setStaffCanManage(false);
+      return;
+    }
+    let active = true;
+    API.get(`/live-matches/${activeMatch.id}/permission/`)
+      .then(response => { if (active) setStaffCanManage(response.data.can_manage); })
+      .catch(requestError => {
+        if (active) {
+          setStaffCanManage(false);
+          setError(requestError.response?.data?.detail || 'Could not check match assignment permissions.');
+        }
+      });
+    return () => { active = false; };
+  }, [activeMatch?.id, user?.user?.id]);
+
+  useEffect(() => {
+    if (activeMatch) setCorrection({ score_a: String(activeMatch.score_a), score_b: String(activeMatch.score_b), reason: '' });
+  }, [activeMatch?.id]);
 
   const showMatchDetails = matchId => {
     setActiveId(String(matchId));
@@ -229,6 +270,20 @@ export default function LiveScores({ user }) {
     }
   };
 
+  const correctScore = async event => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await API.patch(`/live-matches/${activeMatch.id}/score/`, correction);
+      await load();
+    } catch (requestError) {
+      setError(requestError.response?.data?.detail || 'Could not correct the match score.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const noClock = activeMatch && !Number(activeMatch.clock_seconds);
 
   return (
@@ -238,8 +293,8 @@ export default function LiveScores({ user }) {
           <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-orange-500/15 px-3 py-1.5 text-xs font-black uppercase tracking-[.14em] text-orange-300">
             <Activity size={15} /> Athlenet · Live Sports
           </div>
-          <h1 className="text-4xl font-black uppercase italic tracking-tight text-white sm:text-5xl">Live <span className="text-orange-500">Scores</span></h1>
-          <p className="mt-2 text-sm text-slate-300 sm:text-base">Live scores for Kabaddi, Cricket, Football, Volleyball, Badminton, and Kho-Kho.</p>
+          <h1 className="text-4xl font-black uppercase italic tracking-tight text-white sm:text-5xl">{assignedOnly ? <>Scorer <span className="text-orange-500">Dashboard</span></> : <>Live <span className="text-orange-500">Scores</span></>}</h1>
+          <p className="mt-2 text-sm text-slate-300 sm:text-base">{assignedOnly ? 'Matches assigned to you as scorer or referee.' : 'Live scores for Kabaddi, Cricket, Football, Volleyball, Badminton, and Kho-Kho.'}</p>
         </div>
         <div className="live-score-hero-mark" aria-hidden="true"><Activity size={112} strokeWidth={1.2} /></div>
       </section>
@@ -256,6 +311,11 @@ export default function LiveScores({ user }) {
         </label>
         <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-orange-500 px-4 py-2.5 text-sm font-bold text-white"><Activity size={16} /> Live sports</span>
       </div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <label className="text-xs font-bold text-slate-500">Sort matches
+          <select className="input ml-2 inline-block w-auto py-2" value={sortOrder} onChange={event => setSortOrder(event.target.value)}><option value="latest">Latest</option><option value="starting_soon">Starting soon</option><option value="recently_updated">Recently updated</option></select>
+        </label>
+      </div>
 
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by sport">
         {['all', ...LIVE_SPORTS].map(sport => <button key={sport} type="button" onClick={() => setSportFilter(sport)} aria-pressed={sportFilter === sport} className={`shrink-0 rounded-full border px-4 py-2 text-xs font-bold transition ${sportFilter === sport ? 'border-orange-500 bg-orange-500 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300'}`}>{sport === 'all' ? 'All sports' : sport}</button>)}
@@ -268,7 +328,7 @@ export default function LiveScores({ user }) {
             {statusFilters.map(filter => (
               <button key={filter.value} type="button" onClick={() => setStatusFilter(filter.value)} aria-pressed={statusFilter === filter.value} className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${statusFilter === filter.value ? 'bg-orange-50 text-orange-700' : 'text-slate-600 hover:bg-slate-50'}`}>
                 <span className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${filter.value === 'live' ? 'bg-emerald-500' : filter.value === 'completed' ? 'bg-slate-300' : 'bg-orange-400'}`} />{filter.label}</span>
-                <span className="text-xs text-slate-400">{filter.value === 'all' ? matches.length : matches.filter(match => filter.value === 'live' ? match.status !== 'finished' : match.status === 'finished').length}</span>
+                <span className="text-xs text-slate-400">{filter.value === 'all' ? matches.length : matches.filter(match => filter.value === 'live' ? !['finished', 'scheduled'].includes(match.status) : match.status === 'finished').length}</span>
               </button>
             ))}
           </div>
@@ -326,12 +386,13 @@ export default function LiveScores({ user }) {
           {activeMatch && <section id="live-match-details" ref={detailsRef} className="card mt-4 scroll-mt-24 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4 sm:px-5">
               <div><h2 className="font-black text-slate-900">{activeMatch.team_a} <span className="font-normal text-slate-400">vs</span> {activeMatch.team_b}</h2><p className="mt-1 text-xs text-slate-500">{activeMatch.sport || 'Kabaddi'} · {activeMatch.venue || 'Venue not set'} · Scoring by @{activeMatch.creator}</p></div>
-              {!noClock && <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 font-mono text-sm font-black tabular-nums text-slate-800"><Timer size={15} className="text-orange-500" />{formatClock(remainingSeconds(activeMatch, now))} remaining</div>}
+              {!noClock && activeMatch.status !== 'scheduled' && <div className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 font-mono text-sm font-black tabular-nums text-slate-800"><Timer size={15} className="text-orange-500" />{formatClock(remainingSeconds(activeMatch, now))} remaining</div>}
             </div>
 
             {isManager && activeMatch.status !== 'finished' && <div className="p-4 sm:p-5">
+              {activeMatch.status === 'scheduled' ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600">This match is scheduled{activeMatch.scheduled_at ? ` for ${new Date(activeMatch.scheduled_at).toLocaleString()}` : ''}.</p><button type="button" onClick={() => changeMatchState('start')} disabled={busy} className="btn-primary"><Play size={15}/>Start match</button></div> : <>
               <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wide text-slate-600"><Shield size={15} className="text-orange-500" /> {activeMatch.sport === 'Cricket' ? 'Record a ball' : activeMatch.sport === 'Football' ? 'Record a goal' : activeMatch.sport === 'Kho-Kho' ? 'Record a play' : 'Record a scoring play'}</div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              {activeMatch.status === 'live' && <div className="grid gap-3 sm:grid-cols-2">
                 {['a', 'b'].filter(team => !['Cricket', 'Kho-Kho'].includes(activeMatch.sport) || team === (activeMatch.active_team || 'a')).map(team => {
                   const name = team === 'a' ? activeMatch.team_a : activeMatch.team_b;
                   return <div key={team} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
@@ -341,7 +402,7 @@ export default function LiveScores({ user }) {
                     </div>
                   </div>;
                 })}
-              </div>
+              </div>}
               <div className="mt-4 flex flex-wrap gap-2">
                 {activeMatch.clock_seconds > 0 && activeMatch.status === 'live' && <button type="button" onClick={() => changeMatchState('pause')} disabled={busy} className="btn-ghost"><Pause size={15} /> Pause clock</button>}
                 {['Kabaddi', 'Football'].includes(activeMatch.sport) && activeMatch.status === 'live' && activeMatch.period === 1 && <button type="button" onClick={() => changeMatchState('halftime')} disabled={busy} className="btn-ghost">End first half</button>}
@@ -350,8 +411,20 @@ export default function LiveScores({ user }) {
                 {activeMatch.clock_seconds > 0 && ['paused', 'halftime'].includes(activeMatch.status) && <button type="button" onClick={() => changeMatchState('resume')} disabled={busy} className="btn-ghost"><Play size={15} />{activeMatch.status === 'halftime' ? 'Start second half' : 'Resume clock'}</button>}
                 <button type="button" onClick={() => changeMatchState('finish')} disabled={busy} className="btn-ghost">Finish match</button>
               </div>
+              </>}
             </div>}
 
+            {isManager && <form onSubmit={correctScore} className="grid gap-2 border-t border-slate-100 p-4 sm:grid-cols-[1fr_1fr_2fr_auto] sm:px-5">
+              <label className="text-xs font-bold text-slate-600">{activeMatch.team_a} score<input className="input mt-1" type="number" min="0" max="100000" required value={correction.score_a} onChange={event => setCorrection(current => ({...current,score_a:event.target.value}))}/></label>
+              <label className="text-xs font-bold text-slate-600">{activeMatch.team_b} score<input className="input mt-1" type="number" min="0" max="100000" required value={correction.score_b} onChange={event => setCorrection(current => ({...current,score_b:event.target.value}))}/></label>
+              <label className="text-xs font-bold text-slate-600">Correction reason<input className="input mt-1" maxLength="500" required value={correction.reason} onChange={event => setCorrection(current => ({...current,reason:event.target.value}))}/></label>
+              <button className="btn-ghost self-end" disabled={busy}>Correct score</button>
+            </form>}
+
+            <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 p-4 text-sm">
+              <a className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:underline" href={`https://wa.me/?text=${encodeURIComponent(`${activeMatch.team_a} ${scoreValue(activeMatch,'a')} - ${scoreValue(activeMatch,'b')} ${activeMatch.team_b} · ${window.location.origin}/live-scores`)}`} target="_blank" rel="noreferrer"><Share2 size={15}/>Share score on WhatsApp</a>
+              {activeMatch.tournament_id && <a className="font-bold text-orange-600 hover:underline" href={`/tournaments/${activeMatch.tournament_id}`}>Tournament details</a>}
+            </div>
             {activeMatch.events?.length > 0 && <div className="border-t border-slate-100 p-4 sm:px-5">
               <h3 className="mb-2 text-xs font-black uppercase tracking-wide text-slate-500">Recent scoring plays</h3>
               <div className="divide-y divide-slate-100">
@@ -361,7 +434,7 @@ export default function LiveScores({ user }) {
           </section>}
         </section>
 
-        <aside className="live-scores-create card p-4 sm:p-5">
+        {user?.user?.id && !assignedOnly && <aside className="live-scores-create card p-4 sm:p-5">
           <div className="mb-4 flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-100 text-orange-600"><Plus size={18} /></span><div><h2 className="font-black text-slate-900">Start a match</h2><p className="text-[11px] text-slate-500">Choose a sport to load its scoring rules</p></div></div>
           <form onSubmit={createMatch} className="space-y-3">
             <div><label className="label" htmlFor="live-sport">Sport</label><select id="live-sport" className="input py-2.5" value={teams.sport} onChange={event => setTeams(current => ({ ...current, sport: event.target.value, period_minutes: timedPeriodDefaults[event.target.value] || '' }))}>{LIVE_SPORTS.map(sport => <option key={sport} value={sport}>{sport}</option>)}</select></div>
@@ -375,7 +448,7 @@ export default function LiveScores({ user }) {
             <button type="submit" disabled={busy} className="btn-primary w-full"><Play size={16} />{busy ? 'Starting…' : `Start ${teams.sport} match`}</button>
             <p className="text-[11px] leading-5 text-slate-500">{progressDetail({ sport: teams.sport, period: 1, active_team: 'a', team_a: teams.team_a, balls_a: 0, overs_limit: teams.overs_limit })}. {timedPeriodDefaults[teams.sport] ? 'The live clock uses your chosen period duration.' : 'Captain/player photos are optional.'}</p>
           </form>
-        </aside>
+        </aside>}
       </div>
     </div>
   );
