@@ -285,7 +285,7 @@ function Layout() {
       )}
     </div>;
   };
-  const items = [['/','Home',Home],['/tournaments','Events',Trophy],['/opportunities','Explore',Target],['/live-scores','Live',Activity],['/create','Create',Plus],['/news','Local',Users],['/profile','Profile',CircleUserRound]];
+  const items = [['/','Home',Home],['/tournaments','Events',Trophy],['/opportunities','Explore',Target],['/live-scores','Live',Activity],['/create','Create',Plus],['/news','Local Hub',Users],['/profile','Profile',CircleUserRound]];
   const topNavItems = [['/','Home',Home],['/news','Local Hub',Users],['/opportunities','Opportunities',Target],['/live-scores','Live scores',Activity],['/create','Create',Plus],['/chat','Messaging',MessageCircle],['/notifications','Notifications',Bell]];
   const displayName = user?.user?.name || user?.user?.username || 'athlete';
   const profileDetails = user?.player_details || user?.coach_details;
@@ -396,7 +396,7 @@ function Layout() {
         </Routes>
       </main>
     </div>
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-7">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex flex-col items-center py-2 text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/>{label}</Link>)}</div></nav>
+    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-7">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex min-w-0 flex-col items-center justify-center gap-1 px-0 py-2 text-center text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/><span className="w-full break-words text-center leading-tight">{label}</span></Link>)}</div></nav>
   </div>;
 }
 

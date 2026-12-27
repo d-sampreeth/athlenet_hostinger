@@ -134,13 +134,13 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
 
   return (
     <>
-      <div className="flex items-center gap-5 border-t border-slate-100 px-5 py-3 text-sm">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 px-5 py-3 text-sm">
         <button
           type="button"
           onClick={toggleLike}
           disabled={busy}
           aria-pressed={liked}
-          className={`flex items-center gap-2 font-bold disabled:opacity-50 ${liked ? 'text-orange-600' : 'text-slate-500'}`}
+          className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold disabled:opacity-50 lg:min-h-0 ${liked ? 'text-orange-600' : 'text-slate-500'}`}
           aria-label={`Like (${likeCount})`}
         >
           <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
@@ -150,7 +150,7 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
         <button
           type="button"
           onClick={toggleComments}
-          className="flex items-center gap-2 font-bold text-slate-500 hover:text-orange-600"
+          className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold text-slate-500 hover:text-orange-600 lg:min-h-0"
           aria-expanded={commentsOpen}
           aria-label={`Comment (${commentsCount})`}
         >
@@ -165,7 +165,7 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
             disabled={busy}
             aria-pressed={reposted}
             aria-label={`${reposted ? 'Undo repost' : 'Repost'} (${repostsCount})`}
-            className={`flex items-center gap-2 font-bold disabled:opacity-50 ${reposted ? 'text-emerald-700' : 'text-slate-500 hover:text-orange-600'}`}
+            className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold disabled:opacity-50 lg:min-h-0 ${reposted ? 'text-emerald-700' : 'text-slate-500 hover:text-orange-600'}`}
           >
             <Repeat2 size={18} />
             <span>{reposted ? 'Reposted' : 'Repost'}</span>
@@ -175,7 +175,7 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
         <button
           type="button"
           onClick={sharePost}
-          className="flex items-center gap-2 font-bold text-slate-500 hover:text-orange-600"
+          className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold text-slate-500 hover:text-orange-600 lg:min-h-0"
         >
           <Share2 size={18} />
           Share
@@ -185,7 +185,7 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
             type="button"
             onClick={deletePost}
             disabled={busy}
-            className="ml-auto flex items-center gap-2 font-bold text-slate-500 hover:text-red-600 disabled:opacity-50"
+            className="ml-auto flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold text-slate-500 hover:text-red-600 disabled:opacity-50 lg:min-h-0"
           >
             <Trash2 size={17} />
             Delete

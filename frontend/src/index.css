@@ -92,6 +92,9 @@ html{background:#f5f7fb}body{margin:0;min-width:320px}*{box-sizing:border-box}bu
   .signed-in-app>header>div:first-child{gap:8px}
   .signed-in-app>nav.fixed a{font-size:9px}
 }
+@media(max-width:400px){
+  .signed-in-app>header>div:first-child>a[aria-label="Athlenet home"] img[alt="Athlenet"]{display:none}
+}
 
 .profile-page{display:flex;max-width:1440px;flex-direction:column}
 .profile-titlebar{order:0}
