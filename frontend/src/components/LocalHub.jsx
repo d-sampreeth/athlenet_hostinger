@@ -5,26 +5,29 @@ import { API } from '../api';
 import PostActions from './PostActions';
 import PersistentImage from './PersistentImage';
 import { getTournamentStatus, TOURNAMENT_STATUS_META } from '../tournamentStatus';
+import { publicDisplayName, publicUsername } from '../utils/publicIdentity';
 
 function PostCard({ post, currentUserId, onDeleted }) {
   const author = post.author;
+  const authorName = publicDisplayName(author);
+  const authorUsername = publicUsername(author?.username);
 
   return (
     <article id={`post-${post.id}`} className="card overflow-hidden">
       <div className="flex items-center gap-3 p-5">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-bold text-orange-600">
-          {(author?.name || author?.username || 'A').charAt(0).toUpperCase()}
+          {authorName.charAt(0).toUpperCase()}
         </div>
         <div className="min-w-0">
-          <Link to={`/profile/${author?.username}`} className="font-black hover:text-orange-600">
-            {author?.name || author?.username || 'Athlenet member'}
-          </Link>
+          {authorUsername
+            ? <Link to={`/profile/${encodeURIComponent(authorUsername)}`} className="font-black hover:text-orange-600">{authorName}</Link>
+            : <span className="font-black">{authorName}</span>}
           <div className="text-xs capitalize text-slate-400">
             {author?.role || 'member'} · {post.post_type} · {new Date(post.created_at).toLocaleDateString()}
           </div>
         </div>
       </div>
-      {post.image && <PersistentImage src={post.image} alt="Post attachment" className="max-h-80 w-full object-cover" />}
+      {post.image && <div className="post-media"><PersistentImage src={post.image} alt="Post attachment" className="post-media-image"/></div>}
       <p className="whitespace-pre-line px-5 pb-4 text-sm leading-6 text-slate-700">{post.content}</p>
       <PostActions post={post} currentUserId={currentUserId} onDeleted={onDeleted} />
     </article>
@@ -36,7 +39,7 @@ function OpportunityCard({ opportunity }) {
 
   return (
     <article className="card p-5">
-      {opportunity.image && <PersistentImage src={opportunity.image} alt={`${opportunity.title} opportunity`} className="mb-4 w-full rounded-xl object-cover" />}
+      {opportunity.image && <div className="post-media mb-4 rounded-xl"><PersistentImage src={opportunity.image} alt={`${opportunity.title} opportunity`} className="post-media-image"/></div>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="pill">{opportunity.sport}</span>
         <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.className}`}>{status.label}</span>
@@ -49,7 +52,7 @@ function OpportunityCard({ opportunity }) {
         <span className="flex items-center gap-1"><CalendarDays size={14} />{opportunity.event_date}{opportunity.event_end_date !== opportunity.event_date ? ` – ${opportunity.event_end_date}` : ''}</span>
       </div>
       <div className="mt-3 text-xs text-slate-500">
-        Posted by <span className="font-bold text-slate-700">{opportunity.coach_name}</span>
+        Posted by <span className="font-bold text-slate-700">{publicDisplayName({ name: opportunity.coach_name })}</span>
       </div>
       <Link to="/opportunities" className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-orange-600 hover:text-orange-700">
         View opportunities <Target size={16} />

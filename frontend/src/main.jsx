@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { API, API_ORIGIN } from './api';
 import { getDistrictsForState, INDIAN_STATES_AND_UTS } from './indiaLocations';
+import { publicDisplayName, publicUsername } from './utils/publicIdentity';
 import { SPORTS } from './sports';
 import { getTournamentStatus, TOURNAMENT_STATUS_FILTERS, TOURNAMENT_STATUS_META } from './tournamentStatus';
 import './index.css';
@@ -287,7 +288,7 @@ function Layout() {
   };
   const items = [['/','Home',Home],['/tournaments','Events',Trophy],['/opportunities','Explore',Target],['/live-scores','Live',Activity],['/create','Create',Plus],['/news','Local Hub',Users],['/profile','Profile',CircleUserRound]];
   const topNavItems = [['/','Home',Home],['/news','Local Hub',Users],['/opportunities','Opportunities',Target],['/live-scores','Live scores',Activity],['/create','Create',Plus],['/chat','Messaging',MessageCircle],['/notifications','Notifications',Bell]];
-  const displayName = user?.user?.name || user?.user?.username || 'athlete';
+  const displayName = publicDisplayName(user?.user);
   const profileDetails = user?.player_details || user?.coach_details;
   const verificationStatus = profileDetails?.verified ? 'verified' : profileDetails?.verification_status || 'not_submitted';
   const verificationLabel = verificationStatus === 'verified' ? 'Verified' : verificationStatus === 'pending' ? 'Pending review' : 'Not verified';
@@ -298,9 +299,9 @@ function Layout() {
     <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="flex h-[76px] w-full items-center gap-4 px-4 sm:px-6 xl:px-8">
         <button className="profile-sidebar-toggle rounded-xl p-2 lg:hidden" onClick={() => setMobile(v => !v)}>{mobile ? <X/> : <Menu/>}</button>
-        <Link to="/" aria-label="Athlenet home" className="flex shrink-0 items-center gap-2">
+        <Link to="/" aria-label="Athlenet home" className="profile-brand flex shrink-0 items-center gap-2">
           <img src="/athlenet-nav-mark.png" alt="" className="h-10 w-10 object-contain"/>
-          <img src="/athlenet-nav-wordmark.png" alt="Athlenet" className="w-[90px] object-contain sm:w-[128px]"/>
+          <img src="/athlenet-nav-wordmark.png" alt="Athlenet" className="profile-brand-wordmark w-[90px] object-contain sm:w-[128px]"/>
         </Link>
         <div className="ml-2 hidden min-w-0 flex-1 xl:flex"><div className="relative flex w-full max-w-[300px] items-center"><Search className="absolute left-3 h-5 w-5 text-slate-400"/><input value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>e.key==='Enter'&&doSearch()} placeholder="Search Athlenet" className="input h-10 pl-10 pr-20"/><button onClick={doSearch} className="absolute right-1.5 top-1.5 h-7 rounded-lg bg-orange-500 px-3 text-xs font-bold text-white hover:bg-orange-600">Search</button>{searchSuggestions()}</div></div>
         <nav aria-label="Main navigation" className="ml-auto hidden h-full items-stretch lg:flex">
@@ -403,7 +404,7 @@ function Layout() {
 function HomePage() {
   const { user } = useAuth(); const [data,setData] = useState({});
   const [loading,setLoading] = useState(true); const [error,setError] = useState('');
-  const displayName = user?.user?.name || user?.user?.username || 'athlete';
+  const displayName = publicDisplayName(user?.user);
   const load = async () => { setLoading(true); setError(''); try { const r=await API.get('/dashboard/'); setData(r.data); } catch { setError('Could not load your dashboard. Check that the backend is running, then try again.'); } finally { setLoading(false); } };
   useEffect(() => { load(); },[]);
   const opportunities = data.opportunities || [];
@@ -530,7 +531,7 @@ function OpportunityCard({ o }) {
     finally { setBusy(false); }
   };
   return <div className="card flex h-full flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
-    {o.image && <PersistentImage src={o.image} alt={`${o.title} opportunity`} className="h-40 w-full object-cover" />}
+    {o.image && <div className="post-media"><PersistentImage src={o.image} alt={`${o.title} opportunity`} className="post-media-image"/></div>}
     <div className="flex flex-1 flex-col p-5">
       <div className="flex flex-wrap items-center justify-between gap-2"><span className="pill">{o.sport}</span><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${status.className}`}>{status.label}</span>{o.coach_verified && <span title="Verified coach" className="text-blue-500"><ShieldCheck size={18}/></span>}</div>
       <h3 className="mt-4 text-lg font-black">{o.title}</h3><p className="mt-1 line-clamp-3 text-sm leading-6 text-slate-500">{o.description}</p>
@@ -581,7 +582,9 @@ function PostComposer(){const {user}=useAuth();const generalUser=user?.role==='u
 
 function PostCard({ p, onDeleted }) {
   const { user } = useAuth();
-  return <article id={`post-${p.id}`} className="card overflow-hidden"><div className="flex items-center gap-3 p-5"><Avatar src={p.author?.photo} name={p.author?.name}/><div className="min-w-0"><Link to={`/profile/${p.author?.username}`} className="font-black hover:text-orange-600">{p.author?.name}</Link><div className="text-xs text-slate-400">{p.post_type} &middot; {new Date(p.created_at).toLocaleDateString()}</div></div></div>{p.image && <PersistentImage src={p.image} alt="Post attachment" className="max-h-80 w-full object-cover"/>}<p className="px-5 pb-4 text-sm leading-6 text-slate-700">{p.content}</p><PostActions post={p} currentUserId={user?.user?.id} onDeleted={onDeleted}/></article>;
+  const authorName = publicDisplayName(p.author);
+  const authorUsername = publicUsername(p.author?.username);
+  return <article id={`post-${p.id}`} className="card overflow-hidden"><div className="flex items-center gap-3 p-5"><Avatar src={p.author?.photo} name={authorName}/><div className="min-w-0">{authorUsername?<Link to={`/profile/${encodeURIComponent(authorUsername)}`} className="font-black hover:text-orange-600">{authorName}</Link>:<span className="font-black">{authorName}</span>}<div className="text-xs text-slate-400">{p.post_type} &middot; {new Date(p.created_at).toLocaleDateString()}</div></div></div>{p.image && <div className="post-media"><PersistentImage src={p.image} alt="Post attachment" className="post-media-image"/></div>}<p className="px-5 pb-4 text-sm leading-6 text-slate-700">{p.content}</p><PostActions post={p} currentUserId={user?.user?.id} onDeleted={onDeleted}/></article>;
 }
 function Connections(){const [members,setMembers]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const load=async()=>{setLoading(true);setError('');try{const r=await API.get('/connections/');setMembers(r.data)}catch{setError('Could not load the people you follow. Check your connection and try again.')}finally{setLoading(false)}};useEffect(()=>{load()},[]);const updateMember=(id,changes)=>{if(changes.is_following===false)setMembers(items=>items.filter(member=>member.user.id!==id))};return <div className="page-wide"><PageHead icon={UserPlus} title="Following" sub="People you follow on Athlenet."/><div className="mb-4 text-sm text-slate-500">{members.length} following</div>{error?<InlineError message={error} onRetry={load}/>:loading?<Loader/>:members.length?<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{members.map(member=><MemberCard key={member.user.id} member={member} onUpdate={updateMember}/>)}</div>:<Empty title="You're not following anyone yet" text="Visit the Local Hub and connect with players, coaches and community members."/ >}</div>}
 function Followers(){const [members,setMembers]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const load=async()=>{setLoading(true);setError('');try{const r=await API.get('/followers/');setMembers(r.data)}catch{setError('Could not load your followers. Check your connection and try again.')}finally{setLoading(false)}};useEffect(()=>{load()},[]);const updateMember=(id,changes)=>{if(changes.is_following===false)setMembers(items=>items.map(member=>member.user.id===id?{...member,...changes}:member))};return <div className="page-wide"><PageHead icon={Users} title="Followers" sub="People who follow you on Athlenet."/><div className="mb-4 text-sm text-slate-500">{members.length} follower{members.length===1?'':'s'}</div>{error?<InlineError message={error} onRetry={load}/>:loading?<Loader/>:members.length?<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{members.map(member=><MemberCard key={member.user.id} member={member} onUpdate={updateMember}/>)}</div>:<Empty title="No followers yet" text="As people connect with you, they will show up here."/ >}</div>}
@@ -653,6 +656,8 @@ function ProfileView({profile,own,refresh,edit,setEdit,verificationOpen,setVerif
   const achievements=p?.achievements||[];
   const sportsInterests=(profile?.interests||'').split(',').map(item=>item.trim()).filter(Boolean);
   const featuredAchievement=achievements[0];
+  const username=publicUsername(profile?.user?.username);
+  const profileName=publicDisplayName(profile?.user);
   useEffect(()=>setFollowing(Boolean(profile?.is_following)),[profile?.user?.username,profile?.is_following]);
   const loadPosts=()=>{
     if(!profile?.user?.username)return;
@@ -682,9 +687,9 @@ function ProfileView({profile,own,refresh,edit,setEdit,verificationOpen,setVerif
     finally{setBusy(false);}
   };
   const shareProfile=async()=>{
-    const url=window.location.origin+`/profile/${profile.user.username}`;
+    const url=window.location.origin+(username?`/profile/${encodeURIComponent(username)}`:'/');
     try{
-      if(navigator.share)await navigator.share({title:profile.user.name,text:`View ${profile.user.name}'s Athlenet profile`,url});
+      if(navigator.share)await navigator.share({title:profileName,text:`View ${profileName}'s Athlenet profile`,url});
       else{await navigator.clipboard.writeText(url);alert('Profile link copied.');}
     }catch(error){if(error?.name!=='AbortError')alert('Unable to share this profile.');}
   };
@@ -705,10 +710,10 @@ function ProfileView({profile,own,refresh,edit,setEdit,verificationOpen,setVerif
     </div>
     <section className="profile-header card">
       <div className="profile-header-main">
-        <Avatar src={profile.photo} name={profile.user?.name} size="profile-avatar" initials/>
+        <Avatar src={profile.photo} name={profileName} size="profile-avatar" initials/>
         <div className="profile-heading">
-          <div className="profile-name-row"><h1>{profile.user?.name}</h1>{((p||c)?.verified)&&<ShieldCheck className="profile-verified" size={18} aria-label="Verified account"/>}</div>
-          <p className="profile-username">@{profile.user?.username}</p>
+          <div className="profile-name-row"><h1>{profileName}</h1>{((p||c)?.verified)&&<ShieldCheck className="profile-verified" size={18} aria-label="Verified account"/>}</div>
+          {username&&<p className="profile-username">@{username}</p>}
           <div className="profile-badges"><span className="profile-role-badge">{roleLabel}</span>{sport&&<span className="profile-sport-badge">{sport}</span>}</div>
           {location&&<p className="profile-location"><MapPin size={14}/>{location}</p>}
           {profile.bio&&<p className="profile-bio">{profile.bio}</p>}

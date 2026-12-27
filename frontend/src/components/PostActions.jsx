@@ -1,9 +1,25 @@
 import { useState } from 'react';
 import { Heart, MessageSquare, Repeat2, Send, Share2, Trash2 } from 'lucide-react';
 import { API } from '../api';
+import { publicDisplayName, publicUsername } from '../utils/publicIdentity';
 
 function errorMessage(error, fallback) {
   return error.response?.data?.detail || fallback;
+}
+
+function PostActionCount({ value }) {
+  const count = Number(value) || 0;
+  const compact = new Intl.NumberFormat(undefined, {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(count);
+
+  return (
+    <span className="tabular-nums" title={String(count)}>
+      <span className="lg:hidden">{compact}</span>
+      <span className="hidden lg:inline">{count}</span>
+    </span>
+  );
 }
 
 export default function PostActions({ post, currentUserId, onDeleted, onReposted }) {
@@ -91,15 +107,15 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
   const sharePost = async () => {
     setError('');
     setShareStatus('');
-    const username = post.author?.username;
+    const username = publicUsername(post.author?.username);
     const shareUrl = username
       ? new URL(`/profile/${encodeURIComponent(username)}#post-${post.id}`, window.location.origin).toString()
-      : window.location.href;
+      : new URL(`/#post-${post.id}`, window.location.origin).toString();
 
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `Post by ${post.author?.name || username || 'Athlenet member'}`,
+          title: `Post by ${publicDisplayName(post.author)}`,
           text: post.content,
           url: shareUrl,
         });
@@ -132,31 +148,35 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
     }
   };
 
+  const actionButtonClass = 'flex min-h-11 w-full min-w-0 items-center justify-center gap-1 px-1 text-xs font-bold whitespace-nowrap disabled:opacity-50 lg:min-h-0 lg:w-auto lg:justify-start lg:gap-2 lg:px-0 lg:text-sm';
+
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 px-5 py-3 text-sm">
+      <div className="grid min-w-0 grid-cols-4 gap-1 border-t border-slate-100 px-3 py-2 text-sm lg:flex lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-2 lg:px-5 lg:py-3">
         <button
           type="button"
           onClick={toggleLike}
           disabled={busy}
           aria-pressed={liked}
-          className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold disabled:opacity-50 lg:min-h-0 ${liked ? 'text-orange-600' : 'text-slate-500'}`}
+          className={`${actionButtonClass} ${liked ? 'text-orange-600' : 'text-slate-500'}`}
           aria-label={`Like (${likeCount})`}
+          title={`Like (${likeCount})`}
         >
-          <Heart size={18} fill={liked ? 'currentColor' : 'none'} />
-          <span>Like</span>
-          {likeCount}
+          <Heart className="shrink-0" size={20} fill={liked ? 'currentColor' : 'none'} />
+          <span className="hidden lg:inline">Like</span>
+          <PostActionCount value={likeCount} />
         </button>
         <button
           type="button"
           onClick={toggleComments}
-          className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold text-slate-500 hover:text-orange-600 lg:min-h-0"
+          className={`${actionButtonClass} text-slate-500 hover:text-orange-600`}
           aria-expanded={commentsOpen}
           aria-label={`Comment (${commentsCount})`}
+          title={`Comment (${commentsCount})`}
         >
-          <MessageSquare size={18} />
-          <span>Comment</span>
-          {commentsCount}
+          <MessageSquare className="shrink-0" size={20} />
+          <span className="hidden lg:inline">Comment</span>
+          <PostActionCount value={commentsCount} />
         </button>
         {String(currentUserId) !== String(post.author?.id) && (
           <button
@@ -165,30 +185,35 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
             disabled={busy}
             aria-pressed={reposted}
             aria-label={`${reposted ? 'Undo repost' : 'Repost'} (${repostsCount})`}
-            className={`flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold disabled:opacity-50 lg:min-h-0 ${reposted ? 'text-emerald-700' : 'text-slate-500 hover:text-orange-600'}`}
+            title={`${reposted ? 'Undo repost' : 'Repost'} (${repostsCount})`}
+            className={`${actionButtonClass} ${reposted ? 'text-emerald-700' : 'text-slate-500 hover:text-orange-600'}`}
           >
-            <Repeat2 size={18} />
-            <span>{reposted ? 'Reposted' : 'Repost'}</span>
-            {repostsCount}
+            <Repeat2 className="shrink-0" size={20} />
+            <span className="hidden lg:inline">{reposted ? 'Reposted' : 'Repost'}</span>
+            <PostActionCount value={repostsCount} />
           </button>
         )}
         <button
           type="button"
           onClick={sharePost}
-          className="flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold text-slate-500 hover:text-orange-600 lg:min-h-0"
+          aria-label="Share post"
+          title="Share post"
+          className={`${actionButtonClass} text-slate-500 hover:text-orange-600`}
         >
-          <Share2 size={18} />
-          Share
+          <Share2 className="shrink-0" size={20} />
+          <span className="hidden lg:inline">Share</span>
         </button>
         {currentUserId === post.author?.id && (
           <button
             type="button"
             onClick={deletePost}
             disabled={busy}
-            className="ml-auto flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap font-bold text-slate-500 hover:text-red-600 disabled:opacity-50 lg:min-h-0"
+            className="ml-auto flex min-h-11 w-full min-w-0 items-center justify-center gap-1 px-1 text-xs font-bold whitespace-nowrap text-slate-500 hover:text-red-600 disabled:opacity-50 lg:min-h-0 lg:w-auto lg:justify-start lg:gap-2 lg:px-0 lg:text-sm"
+            aria-label="Delete post"
+            title="Delete post"
           >
-            <Trash2 size={17} />
-            Delete
+            <Trash2 className="shrink-0" size={18} />
+            <span className="hidden lg:inline">Delete</span>
           </button>
         )}
       </div>
@@ -201,7 +226,7 @@ export default function PostActions({ post, currentUserId, onDeleted, onReposted
           <div className="space-y-3">
             {comments.map((comment) => (
               <div key={comment.id} className="text-sm">
-                <span className="font-bold text-slate-800">{comment.user?.name || comment.user?.username || 'Member'}</span>
+                <span className="font-bold text-slate-800">{publicDisplayName(comment.user)}</span>
                 <span className="ml-2 text-slate-600">{comment.text}</span>
               </div>
             ))}

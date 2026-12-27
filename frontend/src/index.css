@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#0f172a;background:#f5f7fb;font-synthesis:none;text-rendering:optimizeLegibility}
-html{background:#f5f7fb}body{margin:0;min-width:320px}*{box-sizing:border-box}button,input,textarea,select{font:inherit}button{cursor:pointer}
+html{background:#f5f7fb}body{margin:0}*{box-sizing:border-box}button,input,textarea,select{font:inherit}button{cursor:pointer}
 @layer components{
 .card{@apply rounded-2xl border border-slate-200 bg-white shadow-sm}
 .btn{@apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-semibold transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50}
@@ -84,6 +84,8 @@ html{background:#f5f7fb}body{margin:0;min-width:320px}*{box-sizing:border-box}bu
 .signed-in-app>nav.fixed{border-color:var(--app-border);background:rgba(255,255,255,.98);box-shadow:0 -2px 12px rgba(15,23,42,.06)}
 .signed-in-app>nav.fixed a{min-height:56px;justify-content:center;gap:4px}
 .signed-in-app a:focus-visible,.signed-in-app button:focus-visible{outline:3px solid rgba(249,115,22,.35);outline-offset:2px}
+.post-media{display:flex;width:100%;aspect-ratio:4/3;align-items:center;justify-content:center;overflow:hidden;background:#f1f5f9}
+.post-media-image{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
 @media(max-width:1023px){
   .signed-in-app .page-wide{padding-top:22px}
 }
@@ -93,7 +95,15 @@ html{background:#f5f7fb}body{margin:0;min-width:320px}*{box-sizing:border-box}bu
   .signed-in-app>nav.fixed a{font-size:9px}
 }
 @media(max-width:400px){
-  .signed-in-app>header>div:first-child>a[aria-label="Athlenet home"] img[alt="Athlenet"]{display:none}
+  .signed-in-app>header>div:first-child{gap:4px;padding-left:8px;padding-right:8px}
+  .signed-in-app .profile-sidebar-toggle{padding:4px}
+  .signed-in-app .profile-brand{gap:4px}
+  .signed-in-app .profile-brand img[alt=""]{width:32px;height:32px}
+  .signed-in-app .profile-brand-wordmark{width:72px}
+  .signed-in-app .profile-mobile-icons{gap:0}
+  .signed-in-app .profile-mobile-icons>a{padding:6px}
+  .signed-in-app .profile-account-link{padding:4px}
+  .signed-in-app .profile-sign-out{padding:5px}
 }
 
 .profile-page{display:flex;max-width:1440px;flex-direction:column}

@@ -4,6 +4,7 @@ import { Repeat2 } from 'lucide-react';
 import { API } from '../api';
 import PostActions from './PostActions';
 import PersistentImage from './PersistentImage';
+import { publicDisplayName, publicUsername } from '../utils/publicIdentity';
 
 const TABS = [
   { key: 'all', label: 'All' },
@@ -15,12 +16,9 @@ const BADGES = { interest: 'Your sport', nearby: 'Near you', connection: 'Connec
 const ROLE_LABELS = { coach: 'Coach', player: 'Athlete', user: 'Community member' };
 
 function authorName(p) {
-  const a = p.author;
-  if (a && typeof a === 'object') {
-    const full = a.full_name || `${a.first_name || ''} ${a.last_name || ''}`.trim();
-    return full || a.username || 'Member';
-  }
-  return p.author_name || p.author_username || p.username || 'Member';
+  return publicDisplayName(p.author && typeof p.author === 'object'
+    ? p.author
+    : { name: p.author_name, username: p.author_username || p.username });
 }
 
 export default function CommunityFeed({ currentUserId, hasPincode }) {
@@ -108,28 +106,30 @@ export default function CommunityFeed({ currentUserId, hasPincode }) {
         {posts.map((p) => {
           const name = authorName(p);
           const author = p.author;
+          const authorUsername = publicUsername(author?.username);
+          const repostedByUsername = publicUsername(p.reposted_by?.username);
           return (
             <article key={p.feed_item_id || `post-${p.id}`} id={p.feed_item_id || `post-${p.id}`} className="rounded-2xl border border-slate-200 bg-white">
               {p.reposted_by && (
                 <div className="flex items-center gap-2 px-5 pt-4 text-sm font-semibold text-slate-500">
                   <Repeat2 size={16} />
-                  <Link to={`/profile/${p.reposted_by.username}`} className="text-slate-700 hover:text-orange-600">
-                    {p.reposted_by.name}
-                  </Link>
+                  {repostedByUsername
+                    ? <Link to={`/profile/${encodeURIComponent(repostedByUsername)}`} className="text-slate-700 hover:text-orange-600">{publicDisplayName(p.reposted_by)}</Link>
+                    : <span className="text-slate-700">{publicDisplayName(p.reposted_by)}</span>}
                   reposted
                 </div>
               )}
               <div className="flex items-center gap-3 p-5 pb-3">
-                {author?.username ? (
-                  <Link to={`/profile/${author.username}`} aria-label={`View ${name}'s profile`}>
+                {authorUsername ? (
+                  <Link to={`/profile/${encodeURIComponent(authorUsername)}`} aria-label={`View ${name}'s profile`}>
                     {author.photo
                       ? <PersistentImage src={author.photo} alt={name} className="h-10 w-10 rounded-full object-cover" />
                       : <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-bold text-orange-600">{name.charAt(0).toUpperCase()}</div>}
                   </Link>
                 ) : <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 font-bold text-orange-600">{name.charAt(0).toUpperCase()}</div>}
                 <div>
-                  {author?.username
-                    ? <Link to={`/profile/${author.username}`} className="font-bold text-slate-900 hover:text-orange-600">{name}</Link>
+                  {authorUsername
+                    ? <Link to={`/profile/${encodeURIComponent(authorUsername)}`} className="font-bold text-slate-900 hover:text-orange-600">{name}</Link>
                     : <div className="font-bold text-slate-900">{name}</div>}
                   <div className="text-xs text-slate-400">
                     {ROLE_LABELS[author?.role] || 'Athlenet member'} · {p.post_type}
@@ -139,7 +139,7 @@ export default function CommunityFeed({ currentUserId, hasPincode }) {
               </div>
 
               <p className="whitespace-pre-line px-5 pb-3 text-slate-800">{p.content}</p>
-              {p.image && <PersistentImage src={p.image} alt="Post attachment" className="w-full object-cover" />}
+              {p.image && <div className="post-media"><PersistentImage src={p.image} alt="Post attachment" className="post-media-image"/></div>}
 
               {p.reasons && p.reasons.length > 0 && (
                 <div className="flex flex-wrap gap-2 px-5 pb-3">
