@@ -573,6 +573,7 @@ app.get('/api/opportunities',...auth(async(req,res)=>{
  FROM opportunities o JOIN coach_profiles cp ON cp.id=o.coach_id JOIN profiles p ON p.id=cp.profile_id JOIN users u ON u.id=p.user_id WHERE o.active=true`;
  const vals=[req.user.id];for(const k of ['sport','location'])if(req.query[k]){vals.push(`%${req.query[k]}%`);sql+=` AND o.${k} ILIKE $${vals.length}`;}
  if(req.query.q){vals.push(`%${req.query.q}%`);sql+=` AND (o.title ILIKE $${vals.length} OR o.description ILIKE $${vals.length} OR o.sport ILIKE $${vals.length} OR o.location ILIKE $${vals.length} OR o.eligibility ILIKE $${vals.length})`;}
+ if(req.query.coach){vals.push(clean(req.query.coach));sql+=` AND u.username=$${vals.length}`;}
  sql+=' ORDER BY o.created_at DESC';const r=await query(sql,vals);res.json(r.rows.map(o=>({...o,event_date:formatDate(o.event_date),event_end_date:formatDate(o.event_end_date),last_date:formatDate(o.last_date),image:resolveMediaReference(o.image),coach_name:`${o.first_name||''} ${o.last_name||''}`.trim()||o.username,coach_verified:o.verified})));
 }));
 app.post('/api/opportunities',...auth(upload.single('image')),validateUploadedFiles,asyncHandler(async(req,res)=>{

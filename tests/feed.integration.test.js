@@ -140,6 +140,22 @@ test('authenticated community feed, profile, and post interactions', { timeout: 
       process.env.JWT_ACCESS_SECRET,
       { expiresIn: '10m' },
     ));
+    for (const [coachUser, title] of [[coach, `${prefix} coach opportunity`], [viewers[0], `${prefix} viewer opportunity`]]) {
+      const coachProfile = await pool.query(
+        'SELECT cp.id FROM coach_profiles cp JOIN profiles p ON p.id=cp.profile_id WHERE p.user_id=$1',
+        [coachUser.id],
+      );
+      await pool.query(
+        `INSERT INTO opportunities(coach_id,title,description,sport,location,event_date,event_end_date,last_date)
+         VALUES($1,$2,$3,'Football','Test Ground','2999-01-01','2999-01-02','2998-12-01')`,
+        [coachProfile.rows[0].id, title, `${prefix} opportunity description`],
+      );
+    }
+
+    const coachOpportunities = await call(`/opportunities/?coach=${coach.username}`, tokens[0]);
+    assert.deepEqual(coachOpportunities.map(item => item.title), [`${prefix} coach opportunity`]);
+    const viewerOpportunities = await call(`/opportunities/?coach=${viewers[0].username}`, tokens[1]);
+    assert.deepEqual(viewerOpportunities.map(item => item.title), [`${prefix} viewer opportunity`]);
 
     for (const token of tokens) {
       const all = await call('/feed/?source=all&page=1&limit=50', token);

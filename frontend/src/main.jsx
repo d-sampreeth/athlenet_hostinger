@@ -5,7 +5,8 @@ import {
   Award, Bell, CalendarDays, Check, ChevronRight, CircleUserRound, Clock3, Edit3, Eye, EyeOff,
   Home, LogOut, MapPin, Menu, MessageCircle, MessageSquare, Newspaper, Plus, Search,
   Send, Settings, ShieldCheck, Target, Trophy, UserPlus, Users, X, Upload, Filter,
-  BriefcaseBusiness, Globe2, SlidersHorizontal, ArrowUpRight, Activity, Sparkles
+  BriefcaseBusiness, Globe2, SlidersHorizontal, ArrowUpRight, Activity, Sparkles,
+  Share2, Medal, Mail
 } from 'lucide-react';
 import { API, API_ORIGIN } from './api';
 import { getDistrictsForState, INDIAN_STATES_AND_UTS } from './indiaLocations';
@@ -56,17 +57,15 @@ function AuthProvider({ children }) {
 const mediaUrl = (src) => src ? new URL(src, API_ORIGIN).href : '';
 
 function Loader() { return <div className="flex min-h-screen items-center justify-center bg-slate-50"><div className="h-10 w-10 animate-spin rounded-full border-4 border-orange-200 border-t-orange-500" /></div>; }
-function Avatar({ src, name = 'User', size = 'h-10 w-10' }) {
+function Avatar({ src, name = 'User', size = 'h-10 w-10', initials = false }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
+  const fallback = initials
+    ? name.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('')
+    : name?.charAt(0)?.toUpperCase();
   return src && !failed
     ? <img src={mediaUrl(src)} alt={name} onError={() => setFailed(true)} className={`${size} rounded-full object-cover`} />
-    : <div className={`${size} flex shrink-0 items-center justify-center rounded-full bg-orange-100 font-black text-orange-600`}>{name?.charAt(0)?.toUpperCase()}</div>;
-}
-function ProfileCover({ src }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  return <div className="profile-cover relative overflow-hidden">{src && !failed && <img src={mediaUrl(src)} alt="" className="absolute inset-0 h-full w-full object-cover" onError={() => setFailed(true)} />}</div>;
+    : <div className={`${size} flex shrink-0 items-center justify-center rounded-full bg-orange-100 font-black text-orange-600`}>{fallback}</div>;
 }
 function IconButton({ to, icon: I, label, badge }) { return <Link to={to} aria-label={label} title={label} className="relative rounded-xl p-2.5 text-slate-500 transition hover:bg-orange-50 hover:text-orange-600"><I size={20}/>{badge > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[9px] font-black text-white">{badge}</span>}</Link>; }
 function Empty({ title, text, action, to }) { return <div className="card flex min-h-40 flex-col items-center justify-center p-8 text-center"><div className="mb-3 rounded-full bg-slate-100 p-3 text-slate-400"><Search size={20}/></div><h3 className="font-bold text-slate-800">{title || 'Nothing here yet'}</h3><p className="mt-1 max-w-md text-sm text-slate-500">{text || ''}</p>{action && to && <Link to={to} className="btn-primary mt-4">{action}</Link>}</div>; }
@@ -183,6 +182,7 @@ function Layout() {
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionsError, setSuggestionsError] = useState('');
   const [notifications, setNotifications] = useState(0);
+  const hideProfileSidebar = loc.pathname === '/profile' || loc.pathname.startsWith('/profile/') || loc.pathname === '/settings';
   useEffect(() => { API.get('/notifications/').then(r => setNotifications(r.data.filter(n => !n.read).length)).catch(() => {}); }, [loc.pathname]);
   useEffect(() => {
     const value = q.trim().replace(/^@/, '');
@@ -294,10 +294,10 @@ function Layout() {
   const sportsInterests = user?.interests?.split(',').map(interest=>interest.trim()).filter(Boolean) || [];
   const completionItems = [user?.photo, user?.bio, user?.location, user?.role==='user' ? user?.interests : profileDetails?.sport];
   const profileCompletion = Math.round(completionItems.filter(Boolean).length / completionItems.length * 100);
-  return <div className="signed-in-app min-h-screen bg-[#f5f7fb]">
+  return <div className={`signed-in-app min-h-screen bg-[#f5f7fb]${hideProfileSidebar?' profile-surface':''}`}>
     <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
       <div className="flex h-[76px] w-full items-center gap-4 px-4 sm:px-6 xl:px-8">
-        <button className="rounded-xl p-2 lg:hidden" onClick={() => setMobile(v => !v)}>{mobile ? <X/> : <Menu/>}</button>
+        <button className="profile-sidebar-toggle rounded-xl p-2 lg:hidden" onClick={() => setMobile(v => !v)}>{mobile ? <X/> : <Menu/>}</button>
         <Link to="/" aria-label="Athlenet home" className="flex shrink-0 items-center gap-2">
           <img src="/athlenet-nav-mark.png" alt="" className="h-10 w-10 object-contain"/>
           <img src="/athlenet-nav-wordmark.png" alt="Athlenet" className="w-[90px] object-contain sm:w-[128px]"/>
@@ -310,15 +310,15 @@ function Layout() {
           </Link>)}
         </nav>
         <div className="ml-auto flex items-center gap-1 lg:ml-2">
-          <div className="flex items-center gap-1 lg:hidden"><IconButton to="/notifications" icon={Bell} label="Notifications" badge={notifications}/><IconButton to="/chat" icon={MessageCircle} label="Messages"/></div>
-          <Link to="/profile" aria-label="View your profile" aria-current={loc.pathname==='/profile'?'page':undefined} title={displayName} className={`relative flex items-center gap-2 rounded-full px-1.5 py-1.5 transition hover:bg-slate-100 sm:px-2 ${loc.pathname==='/profile'?'text-orange-600 after:absolute after:inset-x-1 after:bottom-[-16px] after:h-[3px] after:rounded-t-full after:bg-orange-500':'text-slate-600'}`}><Avatar src={user?.photo} name={displayName} size="h-8 w-8"/><span className="hidden max-w-24 truncate text-xs font-bold xl:block">Me</span></Link>
-          <button onClick={logout} title="Sign out" aria-label="Sign out" className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"><LogOut size={18}/></button>
+          <div className="profile-mobile-icons flex items-center gap-1 lg:hidden"><IconButton to="/notifications" icon={Bell} label="Notifications" badge={notifications}/><IconButton to="/chat" icon={MessageCircle} label="Messages"/></div>
+          <Link to="/profile" aria-label="View your profile" aria-current={loc.pathname==='/profile'?'page':undefined} title={displayName} className={`profile-account-link relative flex items-center gap-2 rounded-full px-1.5 py-1.5 transition hover:bg-slate-100 sm:px-2 ${loc.pathname==='/profile'?'text-orange-600 after:absolute after:inset-x-1 after:bottom-[-16px] after:h-[3px] after:rounded-t-full after:bg-orange-500':'text-slate-600'}`}><Avatar src={user?.photo} name={displayName} size="h-8 w-8"/><span className="hidden max-w-24 truncate text-xs font-bold xl:block">Me</span></Link>
+          <button onClick={logout} title="Sign out" aria-label="Sign out" className="profile-sign-out rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"><LogOut size={18}/></button>
         </div>
       </div>
       <div className="border-t border-slate-100 px-4 py-2 xl:hidden"><div className="relative"><Search className="absolute left-3 top-2.5 h-5 w-5 text-slate-400"/><input value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>e.key==='Enter'&&doSearch()} placeholder="Search players, coaches, sports..." className="input h-10 pl-10 pr-20"/><button onClick={doSearch} className="absolute right-1 top-1 h-8 rounded-lg bg-orange-500 px-3 text-xs font-bold text-white">Search</button>{searchSuggestions()}</div></div>
     </header>
     <div className="flex w-full">
-      <aside className={`${mobile?'translate-x-0':'-translate-x-full'} fixed inset-y-[76px] left-0 z-40 w-72 overflow-y-auto border-r border-slate-200 bg-white p-4 transition-transform lg:sticky lg:top-[76px] lg:h-[calc(100vh-76px)] lg:w-64 lg:translate-x-0 lg:shrink-0`}>
+      <aside className={`${hideProfileSidebar?'hidden ':''}${mobile?'translate-x-0':'-translate-x-full'} fixed inset-y-[76px] left-0 z-40 w-72 overflow-y-auto border-r border-slate-200 bg-white p-4 transition-transform lg:sticky lg:top-[76px] lg:h-[calc(100vh-76px)] lg:w-64 lg:translate-x-0 lg:shrink-0`}>
         <section className="card mb-5 overflow-hidden">
           <div className="h-10 bg-gradient-to-r from-slate-950 via-slate-800 to-orange-500"/>
           <div className="px-4 pb-4">
@@ -367,10 +367,34 @@ function Layout() {
             {user?.is_verification_admin&&<Link to="/admin/tournaments" onClick={()=>setMobile(false)} className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 transition hover:bg-orange-50 hover:text-orange-700"><ShieldCheck size={15} className="text-orange-500"/>Tournament reviews</Link>}
           </div>
         </section>
-        <Link to="/profile" onClick={()=>setMobile(false)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"><Settings size={15}/>Account & profile settings</Link>
+        <Link to="/settings" onClick={()=>setMobile(false)} className="flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"><Settings size={15}/>Account & profile settings</Link>
       </aside>
-      {mobile && <button className="fixed inset-0 top-[76px] z-30 bg-slate-950/20 lg:hidden" onClick={()=>setMobile(false)} aria-label="Close menu"/>}
-      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8"><Routes><Route path="/" element={<HomePage/>}/><Route path="/tournaments" element={<TournamentHub mode="public" user={user}/>}/><Route path="/tournaments/:id" element={<TournamentHub mode="public" user={user}/>}/><Route path="/organizer" element={<TournamentHub mode="organizer" user={user}/>}/><Route path="/scoring" element={<LiveScores user={user} assignedOnly/>}/><Route path="/admin/tournaments" element={user?.is_verification_admin?<TournamentHub mode="admin" user={user}/>:<Navigate to="/" replace/>}/><Route path="/opportunities" element={<Opportunities/>}/><Route path="/live-scores" element={<LiveScores user={user}/>}/><Route path="/kabaddi-live" element={<Navigate to="/live-scores" replace/>}/><Route path="/connections" element={<Connections/>}/><Route path="/followers" element={<Followers/>}/><Route path="/create" element={<Create/>}/><Route path="/news" element={<News/>}/><Route path="/profile" element={<Profile/>}/><Route path="/profile/:username" element={<PublicProfile/>}/><Route path="/admin/verifications" element={user?.is_verification_admin?<VerificationAdmin/>:<Navigate to="/" replace/>}/><Route path="/notifications" element={<Notifications/>}/><Route path="/chat" element={<Chat/>}/><Route path="/search" element={<SearchPage/>}/><Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/></Routes></main>
+      {mobile && !hideProfileSidebar && <button className="fixed inset-0 top-[76px] z-30 bg-slate-950/20 lg:hidden" onClick={()=>setMobile(false)} aria-label="Close menu"/>}
+      <main ref={mainRef} className="min-w-0 flex-1 pb-20 lg:pb-8">
+        <Routes>
+          <Route path="/" element={<HomePage/>}/>
+          <Route path="/tournaments" element={<TournamentHub mode="public" user={user}/>}/>
+          <Route path="/tournaments/:id" element={<TournamentHub mode="public" user={user}/>}/>
+          <Route path="/organizer" element={<TournamentHub mode="organizer" user={user}/>}/>
+          <Route path="/scoring" element={<LiveScores user={user} assignedOnly/>}/>
+          <Route path="/admin/tournaments" element={user?.is_verification_admin?<TournamentHub mode="admin" user={user}/>:<Navigate to="/" replace/>}/>
+          <Route path="/opportunities" element={<Opportunities/>}/>
+          <Route path="/live-scores" element={<LiveScores user={user}/>}/>
+          <Route path="/kabaddi-live" element={<Navigate to="/live-scores" replace/>}/>
+          <Route path="/connections" element={<Connections/>}/>
+          <Route path="/followers" element={<Followers/>}/>
+          <Route path="/create" element={<Create/>}/>
+          <Route path="/news" element={<News/>}/>
+          <Route path="/profile" element={<Profile/>}/>
+          <Route path="/profile/:username" element={<PublicProfile/>}/>
+          <Route path="/settings" element={<SettingsPage/>}/>
+          <Route path="/admin/verifications" element={user?.is_verification_admin?<VerificationAdmin/>:<Navigate to="/" replace/>}/>
+          <Route path="/notifications" element={<Notifications/>}/>
+          <Route path="/chat" element={<Chat/>}/>
+          <Route path="/search" element={<SearchPage/>}/>
+          <Route path="*" element={<div className="page-wide"><Empty title="Page not found" text="This page does not exist. Use the navigation to continue."/></div>}/>
+        </Routes>
+      </main>
     </div>
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-white lg:hidden"><div className="grid grid-cols-7">{items.map(([to,label,I])=><Link key={to} to={to} className={`flex flex-col items-center py-2 text-[10px] font-black ${loc.pathname===to?'text-orange-500':'text-slate-400'}`}><I size={20}/>{label}</Link>)}</div></nav>
   </div>;
@@ -575,96 +599,172 @@ function Profile(){
   useEffect(()=>{
     const shouldEdit=searchParams.get('edit')==='1';
     const shouldVerify=searchParams.get('verification')==='1';
-    if(!shouldEdit&&!shouldVerify)return;
     if(shouldEdit)setEdit(true);
     if(shouldVerify)setVerificationOpen(true);
-    const nextParams=new URLSearchParams(searchParams);
-    nextParams.delete('edit');
-    nextParams.delete('verification');
-    setSearchParams(nextParams,{replace:true});
+    if(shouldEdit||shouldVerify) {
+      const nextParams=new URLSearchParams(searchParams);
+      nextParams.delete('edit');
+      nextParams.delete('verification');
+      setSearchParams(nextParams,{replace:true});
+    }
   },[searchParams,setSearchParams]);
-  return <>
-    <ProfileView profile={user} own refresh={refresh} edit={edit} setEdit={setEdit}/>
-    <div className="page-wide pt-0">
-      <VerificationPanel profile={user} onVerify={()=>setVerificationOpen(true)}/>
-      <MyImageGallery userId={user?.user?.id}/>
-    </div>
-    <ProfilePosts username={user?.user?.username}/>
-    {verificationOpen&&<VerificationForm profile={user} onClose={()=>setVerificationOpen(false)} onSaved={refresh}/>}
-  </>;
+  return <ProfileView profile={user} own refresh={refresh} edit={edit} setEdit={setEdit} verificationOpen={verificationOpen} setVerificationOpen={setVerificationOpen}/>;
 }
 
 function VerificationPanel({profile,onVerify}){
   if(!['player','coach'].includes(profile?.role))return null;
   const details=profile.role==='coach'?profile.coach_details:profile.player_details;
   const status=details?.verified?'verified':details?.verification_status||'not_submitted';
-  const documentUrl=profile.role==='coach'?details?.certificate:details?.achievements?.find(achievement=>achievement.proof)?.proof;
   const statusLabel=status==='verified'?'Verified':status==='pending'?'Pending review':'Not verified';
-  return <section id="verification" className="card mb-6 p-5">
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h2 className="text-lg font-black">Account verification</h2>
-        <p className="mt-1 text-sm text-slate-600">Status: <span className={`font-black ${status==='verified'?'text-emerald-700':status==='pending'?'text-amber-700':'text-slate-700'}`}>{statusLabel}</span></p>
-        <p className="mt-1 text-sm text-slate-500">{profile.role==='coach'?'Submit your coaching certificate for review.':'Add an achievement title and upload its proof document for review.'}</p>
-        {details?.verification_note&&<p className="mt-2 text-sm text-red-700">Reviewer note: {details.verification_note}</p>}
-        {documentUrl&&<a href={documentUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm font-bold text-orange-600 hover:underline">View submitted document</a>}
-      </div>
-      {status!=='verified'&&<button type="button" onClick={onVerify} className="btn-primary shrink-0">{status==='pending'?'Update document':'Get verified'}</button>}
-    </div>
+  const documentUrl=profile.role==='coach'?details?.certificate:details?.achievements?.find(item=>item.proof)?.proof;
+  return <section className="card profile-info-card">
+    <h2>Account Verification</h2>
+    <p className="profile-verification-status"><ShieldCheck size={16}/><span>Status</span><strong>{statusLabel}</strong></p>
+    {details?.verification_note&&<p className="profile-verification-note">{details.verification_note}</p>}
+    {documentUrl&&<a className="profile-verification-link" href={documentUrl} target="_blank" rel="noreferrer">View submitted document</a>}
+    {status!=='verified'&&<button type="button" className="profile-verification-link" onClick={onVerify}>{status==='pending'?'Update verification document':'Get verified'}</button>}
   </section>;
 }
-function ProfilePosts({username,title='Your posts'}){const [posts,setPosts]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const load=async()=>{if(!username)return;setLoading(true);setError('');try{const r=await API.get('/posts/',{params:{author:username}});setPosts(r.data)}catch(e){setError(e.response?.data?.detail||'Could not load posts. Check your connection and try again.')}finally{setLoading(false)}};useEffect(()=>{load()},[username]);useEffect(()=>{const postId=window.location.hash.slice(1);if(postId)document.getElementById(postId)?.scrollIntoView({block:'center'})},[posts]);return <section className="page-wide pt-0"><h2 className="mb-4 flex items-center gap-2 text-xl font-black"><MessageSquare size={20} className="text-orange-500"/>{title}</h2>{error?<InlineError message={error} onRetry={load}/>:loading?<Loader/>:posts.length?<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{posts.map(post=><PostCard key={post.id} p={post} onDeleted={id=>setPosts(current=>current.filter(item=>item.id!==id))}/>)}</div>:<Empty title="No posts yet" text="Posts shared with the Athlenet community will appear here."/ >}</section>}
-function PublicProfile(){const {username}=useParams();const [profile,setProfile]=useState(null);useEffect(()=>{API.get(`/users/${username}/`).then(r=>setProfile(r.data)).catch(()=>setProfile(false))},[username]);if(profile===null)return <Loader/>;if(profile===false)return <div className="page-wide"><Empty title="Profile not found"/></div>;return <><ProfileView profile={profile}/><ProfilePosts username={profile.user.username} title={`${profile.user.name}'s posts`}/></>}
-function ProfileView({profile,own,refresh,edit,setEdit}){
+
+function PublicProfile(){
+  const {username}=useParams();
+  const [profile,setProfile]=useState(null);
+  useEffect(()=>{API.get(`/users/${username}/`).then(r=>setProfile(r.data)).catch(()=>setProfile(false))},[username]);
+  if(profile===null)return <Loader />;
+  if(profile===false)return <div className="page-wide"><Empty title="Profile not found"/></div>;
+  return <ProfileView profile={profile}/>;
+}
+function ProfileView({profile,own,refresh,edit,setEdit,verificationOpen,setVerificationOpen}){
   const [following,setFollowing]=useState(Boolean(profile?.is_following));
   const [busy,setBusy]=useState(false);
+  const [activeTab,setActiveTab]=useState('overview');
+  const [posts,setPosts]=useState([]);
+  const [postsLoading,setPostsLoading]=useState(true);
+  const [postsError,setPostsError]=useState('');
+  const [opportunities,setOpportunities]=useState([]);
+  const [opportunitiesLoading,setOpportunitiesLoading]=useState(false);
+  const [opportunitiesError,setOpportunitiesError]=useState('');
+  const navigate=useNavigate();
   const p=profile?.player_details;
   const c=profile?.coach_details;
+  const roleLabel=profile?.role==='user'?'Sports Enthusiast':profile?.role==='coach'?'Coach':'Player';
+  const sport=p?.sport||c?.sport||'';
+  const location=profile?.location||[p?.district,p?.state].filter(Boolean).join(', ');
+  const achievements=p?.achievements||[];
+  const sportsInterests=(profile?.interests||'').split(',').map(item=>item.trim()).filter(Boolean);
+  const featuredAchievement=achievements[0];
   useEffect(()=>setFollowing(Boolean(profile?.is_following)),[profile?.user?.username,profile?.is_following]);
+  const loadPosts=()=>{
+    if(!profile?.user?.username)return;
+    setPostsLoading(true);
+    setPostsError('');
+    return API.get('/posts/',{params:{author:profile.user.username}})
+      .then(response=>setPosts(response.data))
+      .catch(()=>setPostsError('Could not load posts.'))
+      .finally(()=>setPostsLoading(false));
+  };
+  useEffect(()=>{loadPosts();},[profile?.user?.username]);
+  useEffect(()=>{
+    if(activeTab!=='opportunities')return;
+    let cancelled=false;
+    setOpportunitiesLoading(true);
+    setOpportunitiesError('');
+    API.get('/opportunities/',{params:{coach:profile.user.username}})
+      .then(response=>{if(!cancelled)setOpportunities(response.data);})
+      .catch(()=>{if(!cancelled)setOpportunitiesError('Could not load this coach’s opportunities.');})
+      .finally(()=>{if(!cancelled)setOpportunitiesLoading(false);});
+    return ()=>{cancelled=true;};
+  },[activeTab,profile?.user?.username]);
   const follow=async()=>{
     setBusy(true);
     try{const response=await API.post(`/users/${profile.user.username}/follow/`);setFollowing(response.data.following);}
     catch(error){alert(error.response?.data?.detail||'Unable to follow');}
     finally{setBusy(false);}
   };
-  return <div className="page-wide">
-    <ProfileCover src={profile.cover_image}/>
-    <div className="-mt-12 px-5 sm:px-8">
-      <div className="card flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-end">
-          <Avatar src={profile.photo} name={profile.user?.name} size="h-24 w-24 border-4 border-white shadow-lg"/>
-          <div>
-            <h1 className="text-2xl font-black">{profile.user?.name}</h1>
-            <p className="text-sm text-slate-500">{own&&profile.email?profile.email:`@${profile.user?.username}`} · <span className="font-bold capitalize">{profile.role}</span></p>
-            <div className="mt-3 flex flex-wrap gap-4 text-sm">
-              {own?<Link to="/followers" className="rounded-lg hover:text-orange-600"><b>{profile.followers_count||0}</b> followers</Link>:<span><b>{profile.followers_count||0}</b> followers</span>}
-              {own?<Link to="/connections" className="rounded-lg hover:text-orange-600"><b>{profile.following_count||0}</b> following</Link>:<span><b>{profile.following_count||0}</b> following</span>}
-              {((own&&profile.pincode)||profile.location)&&<span className="flex items-center gap-1 text-slate-500"><MapPin size={15}/>{own&&profile.pincode?`PIN ${profile.pincode}`:profile.location}</span>}
-            </div>
-          </div>
+  const shareProfile=async()=>{
+    const url=window.location.origin+`/profile/${profile.user.username}`;
+    try{
+      if(navigator.share)await navigator.share({title:profile.user.name,text:`View ${profile.user.name}'s Athlenet profile`,url});
+      else{await navigator.clipboard.writeText(url);alert('Profile link copied.');}
+    }catch(error){if(error?.name!=='AbortError')alert('Unable to share this profile.');}
+  };
+  const tabs=profile.role==='player'?[['overview','Overview'],['posts','Posts'],['achievements','Achievements']]:
+    profile.role==='coach'?[['overview','Overview'],['posts','Posts'],['opportunities','Opportunities']]:
+    [['overview','Overview'],['posts','Posts']];
+  const completionFields=[profile.photo,profile.bio,profile.location,sport||profile.interests];
+  const profileCompletion=Math.round(completionFields.filter(Boolean).length/completionFields.length*100);
+  const roleTitle=profile.role==='player'?'Player Profile':profile.role==='coach'?'Coach Profile':'My Profile';
+  return <div className="profile-page page-wide">
+    <div className="profile-titlebar">
+      <button type="button" onClick={()=>navigate(own?'/':-1)} aria-label="Back"><ChevronRight className="rotate-180" size={20}/></button>
+      <h1>{roleTitle}</h1>
+      <div className="profile-title-actions">
+        {own&&<Link to="/settings" aria-label="Settings" title="Settings"><Settings size={19}/></Link>}
+        <button type="button" onClick={shareProfile} aria-label="Share profile" title="Share profile"><Share2 size={19}/></button>
+      </div>
+    </div>
+    <section className="profile-header card">
+      <div className="profile-header-main">
+        <Avatar src={profile.photo} name={profile.user?.name} size="profile-avatar" initials/>
+        <div className="profile-heading">
+          <div className="profile-name-row"><h1>{profile.user?.name}</h1>{((p||c)?.verified)&&<ShieldCheck className="profile-verified" size={18} aria-label="Verified account"/>}</div>
+          <p className="profile-username">@{profile.user?.username}</p>
+          <div className="profile-badges"><span className="profile-role-badge">{roleLabel}</span>{sport&&<span className="profile-sport-badge">{sport}</span>}</div>
+          {location&&<p className="profile-location"><MapPin size={14}/>{location}</p>}
+          {profile.bio&&<p className="profile-bio">{profile.bio}</p>}
         </div>
-        {own?<button onClick={()=>setEdit(true)} className="btn-ghost"><Edit3 size={17}/>Edit profile</button>:<div className="flex gap-2">
-          <button onClick={follow} disabled={busy} className={following?'btn-ghost':'btn-primary'}>{following?<Check size={17}/>:<UserPlus size={17}/ >}{busy?'Updating...':following?'Following':'Follow'}</button>
-          <button onClick={async()=>{const response=await API.post('/conversations/',{user_id:profile.user.id});window.location.href=`/chat?conversation=${response.data.id}`}} className="btn-ghost"><MessageCircle size={17}/>Message</button>
-        </div>}
       </div>
-    </div>
-    <div className="mt-6 grid gap-6 xl:grid-cols-[1.2fr_.8fr]">
-      <div className="space-y-6">
-        <div className="card p-6"><h2 className="text-lg font-black">About</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-slate-600">{profile.bio||'No bio added yet.'}</p></div>
-        {p&&<div className="card p-6"><h2 className="text-lg font-black">Player portfolio</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Info label="Sport" value={p.sport}/><Info label="Gender" value={p.gender}/><Info label="Level" value={p.level}/><Info label="District" value={p.district}/><Info label="State" value={p.state}/><Info label="Experience" value={`${p.experience||0} years`}/><Info label="Ranking" value={p.ranking}/></div></div>}
-        {c&&<div className="card p-6"><h2 className="text-lg font-black">Coach portfolio</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Info label="Sport" value={c.sport}/><Info label="Experience" value={`${c.experience||0} years`}/><Info label="Academy" value={c.academy}/><Info label="Verification" value={c.verified?'Verified coach':'Pending verification'}/></div></div>}
-        {p?.achievements?.length>0&&<div className="card p-6"><h2 className="text-lg font-black">Achievements</h2><div className="mt-4 space-y-3">{p.achievements.map(achievement=><div key={achievement.id} className="rounded-xl border p-4"><div className="font-bold">{achievement.title}</div><p className="mt-1 text-sm text-slate-500">{achievement.description}</p><span className="text-xs text-slate-400">{achievement.year}</span></div>)}</div></div>}
+      <div className={`profile-stats${profile.role==='user'?' profile-stats-two':''}`}>
+        {own?<Link to="/followers" className="profile-stat"><strong>{profile.followers_count||0}</strong><span>Followers</span></Link>:<div className="profile-stat"><strong>{profile.followers_count||0}</strong><span>Followers</span></div>}
+        {own?<Link to="/connections" className="profile-stat"><strong>{profile.following_count||0}</strong><span>Following</span></Link>:<div className="profile-stat"><strong>{profile.following_count||0}</strong><span>Following</span></div>}
+        {profile.role!=='user'&&<div className="profile-stat"><strong>{postsLoading?'—':posts.length}</strong><span>Posts</span></div>}
       </div>
-      <div className="space-y-6">
-        <div className="card p-6"><h2 className="text-lg font-black">Sports identity</h2><div className="mt-4 space-y-4"><Info label="Role" value={profile.role}/><Info label="PIN code" value={own?profile.pincode||'Not added':profile.location||'Not added'}/></div></div>
-        <div className="card p-6"><h2 className="text-lg font-black">Account</h2><Link to="/notifications" className="mt-3 flex items-center gap-3 rounded-xl p-3 hover:bg-slate-50"><Bell size={18} className="text-orange-500"/>Notifications</Link><Link to="/chat" className="flex items-center gap-3 rounded-xl p-3 hover:bg-slate-50"><MessageCircle size={18} className="text-orange-500"/>Messages</Link></div>
+      <div className="profile-actions">
+        {own?<><button onClick={()=>setEdit(true)} className="btn-primary profile-edit-button"><Edit3 size={17}/>Edit Profile</button><button onClick={shareProfile} className="profile-icon-button" aria-label="Share profile" title="Share profile"><Share2 size={18}/></button><Link to="/settings" className="profile-icon-button" aria-label="Settings" title="Settings"><Settings size={18}/></Link></>:<><button onClick={follow} disabled={busy} className={following?'btn-ghost profile-edit-button':'btn-primary profile-edit-button'}>{following?<Check size={17}/>:<UserPlus size={17}/>} {busy?'Updating...':following?'Following':'Follow'}</button><button onClick={async()=>{const response=await API.post('/conversations/',{user_id:profile.user.id});window.location.href=`/chat?conversation=${response.data.id}`}} className="profile-icon-button" aria-label="Message" title="Message"><MessageCircle size={18}/></button><button onClick={shareProfile} className="profile-icon-button" aria-label="Share profile" title="Share profile"><Share2 size={18}/></button></>}
       </div>
-    </div>
+    </section>
+    <nav className="profile-tabs" role="tablist" aria-label="Profile sections">{tabs.map(([value,label])=><button key={value} type="button" role="tab" aria-selected={activeTab===value} onClick={()=>setActiveTab(value)} className={activeTab===value?'active':''}>{label}</button>)}</nav>
+    {activeTab==='overview'&&<div className="profile-content-grid">
+      <div className="profile-main-column">
+        {profile.role==='player'&&<section className="card profile-info-card"><h2>Sports Identity</h2><div className="profile-info-list">{[
+          ['sport','Sport',sport],['level','Playing level',p?.level],['experience','Experience',p?.experience?`${p.experience} years`:''],['ranking','Ranking',p?.ranking],['district','District',p?.district],['state','State',p?.state]
+        ].filter(([, ,value])=>value).map(([key,label,value])=><div className="profile-info-row" key={key}><span className="profile-info-icon">{key==='sport'||key==='level'?<Trophy size={16}/>:key==='experience'?<CalendarDays size={16}/>:key==='ranking'?<Medal size={16}/>:<MapPin size={16}/>}</span><span className="profile-info-label">{label}</span><strong className="profile-info-value">{value}</strong></div>)}</div></section>}
+        {profile.role==='coach'&&<section className="card profile-info-card"><h2>Academy & Coaching Info</h2><div className="profile-info-list">{[
+          ['sport','Coaching sport',c?.sport],['experience','Coaching experience',c?.experience?`${c.experience} years`:''],['academy','Affiliated academy',c?.academy],['recognition','Qualifications / recognition',c?.government_recognition]
+        ].filter(([, ,value])=>value).map(([key,label,value])=><div className="profile-info-row" key={key}><span className="profile-info-icon">{key==='academy'?<BriefcaseBusiness size={16}/>:key==='experience'?<CalendarDays size={16}/>:key==='recognition'?<ShieldCheck size={16}/>:<Trophy size={16}/>}</span><span className="profile-info-label">{label}</span><strong className="profile-info-value">{value}</strong></div>)}</div>{c?.verified&&<div className="profile-coach-verified"><ShieldCheck size={16}/>Approved coach</div>}</section>}
+        {profile.role==='user'&&<section className="card profile-info-card"><h2>Sports Preferences</h2><div className="profile-interest-list">{sportsInterests.length?sportsInterests.map(item=><span key={item}><Trophy size={14}/>{item}</span>):<p className="profile-empty-inline">No sports preferences added yet.</p>}</div></section>}
+        {featuredAchievement&&<section className="profile-featured"><Trophy size={23}/><div><h2>Featured Achievement</h2><strong>{featuredAchievement.title}</strong>{(featuredAchievement.description||featuredAchievement.year)&&<p>{featuredAchievement.description||featuredAchievement.year}</p>}</div>{own&&featuredAchievement.proof?<a href={featuredAchievement.proof} target="_blank" rel="noreferrer" aria-label="View achievement proof"><ChevronRight size={20}/></a>:achievements.length>1?<button type="button" onClick={()=>setActiveTab('achievements')} aria-label="View achievements"><ChevronRight size={20}/></button>:null}</section>}
+      </div>
+      <div className="profile-side-column">
+        {own&&<section className="card profile-info-card"><h2>Profile Completion</h2><div className="profile-completion-value">{profileCompletion}% complete</div><div className="profile-completion-track"><span style={{width:`${profileCompletion}%`}}/></div><Link to="/profile?edit=1" className="profile-verification-link">Improve your profile</Link></section>}
+        {own&&<VerificationPanel profile={profile} onVerify={()=>setVerificationOpen(true)}/>}
+        <section className="card profile-recent-card"><h2>Recent Posts</h2>{postsLoading?<p className="profile-empty-inline">Loading posts...</p>:postsError?<InlineError message={postsError}/>:posts.length?<div className="profile-recent-grid">{posts.slice(0,4).map(post=>post.image?<button type="button" key={post.id} onClick={()=>setActiveTab('posts')}><img src={mediaUrl(post.image)} alt="" /></button>:<button type="button" key={post.id} onClick={()=>setActiveTab('posts')} className="profile-text-post"><MessageSquare size={18}/></button>)}</div>:<p className="profile-empty-inline">No posts yet.</p>}</section>
+      </div>
+    </div>}
+    {activeTab==='overview'&&own&&<MyImageGallery userId={profile?.user?.id}/>}
+    {activeTab==='posts'&&<section className="profile-posts-section">{postsLoading?<Loader/>:postsError?<InlineError message={postsError} onRetry={loadPosts}/>:posts.length?<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{posts.map(post=><PostCard key={post.id} p={post} onDeleted={id=>setPosts(current=>current.filter(item=>item.id!==id))}/>)}</div>:<Empty title="No posts yet" text="Posts shared with the Athlenet community will appear here."/>}</section>}
+    {activeTab==='achievements'&&<section className="profile-achievements-section"><div className="profile-achievements-head"><h2>Achievements</h2>{own&&<button type="button" onClick={()=>setVerificationOpen(true)} className="btn-primary"><Plus size={16}/>Add / update achievement</button>}</div>{achievements.length?<div className="grid gap-4 md:grid-cols-2">{achievements.map(item=><article className="card profile-achievement-card" key={item.id}><div className="profile-achievement-icon"><Trophy size={20}/></div><div><h3>{item.title}</h3>{item.description&&<p>{item.description}</p>}<span>{item.year||'Achievement'}</span>{own&&item.proof&&<a href={item.proof} target="_blank" rel="noreferrer">View proof</a>}</div></article>)}</div>:<Empty title="No achievements yet" text="Featured achievements and certificates will appear here."/>}</section>}
+    {activeTab==='opportunities'&&<section className="profile-opportunities-section">{opportunitiesLoading?<Loader/>:opportunitiesError?<InlineError message={opportunitiesError}/>:opportunities.length?<div className="grid gap-4 md:grid-cols-2">{opportunities.map(opportunity=><OpportunityCard key={opportunity.id} o={opportunity}/>)}</div>:<Empty title="No opportunities yet" text="Opportunities posted by this coach will appear here."/>}</section>}
+    {verificationOpen&&own&&<VerificationForm profile={profile} onClose={()=>setVerificationOpen(false)} onSaved={refresh}/>}
     {edit&&<ProfileEditor profile={profile} onClose={()=>setEdit(false)} onSaved={refresh}/>}
   </div>;
 }
-function Info({label,value}){return <div><div className="text-xs font-bold uppercase tracking-wide text-slate-400">{label}</div><div className="mt-1 font-bold text-slate-700">{value||'Not added'}</div></div>}
+function SettingsPage(){
+  const {user,logout}=useAuth();
+  const displayName=user?.user?.name||user?.user?.username||'Member';
+  const roleLabel=user?.role==='user'?'Sports Enthusiast':user?.role==='coach'?'Coach':'Player';
+  const settingsGroups=[
+    {title:'ACCOUNT',items:[{icon:Edit3,label:'Edit Profile',to:'/profile?edit=1'},{icon:Mail,label:'Email Addresses',to:'/profile?edit=1'}]},
+    {title:'SPORTS PREFERENCES',items:[{icon:Award,label:'Primary and Favorite Sports',to:'/profile?edit=1'}]},
+    {title:'NOTIFICATIONS',items:[{icon:Bell,label:'Notification Activity',to:'/notifications'}]}
+  ];
+  return <div className="settings-page page-wide">
+    <header className="settings-mobile-head"><Link to="/profile" aria-label="Back to profile"><ChevronRight className="rotate-180" size={21}/></Link><h1>Settings</h1><span/></header>
+    <div className="settings-profile card"><Avatar src={user?.photo} name={displayName} size="h-12 w-12" initials/><div><strong>{displayName}</strong><span>{roleLabel} · @{user?.user?.username}</span></div></div>
+    <div className="settings-groups">{settingsGroups.map(group=><section className="settings-group card" key={group.title}><h2>{group.title}</h2>{group.items.map(({icon:I,label,to})=><Link key={label} to={to} className="settings-row"><I size={18}/><span>{label}</span><ChevronRight size={18}/></Link>)}</section>)}</div>
+    <div className="settings-actions"><button type="button" onClick={logout} className="settings-logout">Log Out</button></div>
+  </div>;
+}
 
 function Notifications(){const [items,setItems]=useState([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('');const load=async()=>{setLoading(true);setError('');try{const r=await API.get('/notifications/');setItems(r.data)}catch{setError('Could not load notifications. Try again.')}finally{setLoading(false)}};useEffect(()=>{load()},[]);const mark=async()=>{try{await API.post('/notifications/');await load()}catch{setError('Could not mark notifications as read. Try again.')}};return <div className="page-wide"><PageHead icon={Bell} title="Notifications" sub="Updates about applications, follows, likes and messages."/><div className="mb-4 flex justify-end"><button onClick={mark} className="btn-ghost" disabled={loading}><Check size={17}/>Mark all as read</button></div>{error?<InlineError message={error} onRetry={load}/>:loading?<Loader/>:<div className="card divide-y">{items.map(n=><div key={n.id} className={`flex items-start gap-4 p-5 ${!n.read?'bg-orange-50/50':''}`}><div className="rounded-full bg-orange-100 p-2 text-orange-600"><Bell size={17}/></div><div className="flex-1"><p className="text-sm font-semibold">{n.message}</p><span className="text-xs text-slate-400">{new Date(n.created_at).toLocaleString()}</span></div>{!n.read&&<span className="mt-2 h-2 w-2 rounded-full bg-orange-500"/>}</div>)}{!items.length&&<div className="p-10"><Empty title="You're all caught up" text="New notifications will appear here."/></div>}</div>}</div>}
 
